@@ -42,7 +42,7 @@ For the agent adding Summit to the Herdr home (`~/.config/herdr-app`). Summit is
    **Keys.** Merge every package's `keys.json` as its recipe says. Several packages add to the same `"mod:summit-viewer"` section. Ask before replacing a key the person already uses: ⌘⇧F, ⌘⇧O and Shift twice are the likely clashes. If they keep their own key, the other way in is Herdr's command palette: it lists "Go to File" and "Find in Files". The key checks under Done when then use the palette. A key declined in one section is left out of the other sections too, so it does one thing everywhere.
 
    Done when all of these exist under `mods/` in the Herdr home: `summit-viewer`, `summit-file-link`, `summit-files`, `summit-files-menu`, `summit-files-dialog`, `summit-file-history`, `summit-git`, `summit-spaces`, `summit-spaces-menu`, `summit-tabs`, `summit-go-to-file`, `summit-find-in-files`.
-3. **Copy the layout:** `layouts/summit.json` and `layouts/summit.svg` (relative to this package's folder) to `layouts/` in the Herdr home. Copy nothing else from this package: not `README.md`, `RECIPE.md`, `preview.png` or `tests/`.
+3. **Copy the layout:** `layouts/summit.json` and `layouts/summit.svg` (relative to this package's folder) to `layouts/` in the Herdr home. Copy nothing else from this package: not `README.md`, `RECIPE.md`, `preview.png`, `promo.gif` or `tests/`.
    - If `layouts/summit.json` exists already: when its `title` is `"Summit"`, it is an earlier Summit, so ask before replacing it. Anything else: stop and ask. Never rename it.
    - Note whether `layout.error` exists in the Herdr home before you switch.
 4. **Check** every mod from step 2: `herdr-app check <Herdr home>/mods/<name>`, with the Herdr home's path for `<Herdr home>`.
