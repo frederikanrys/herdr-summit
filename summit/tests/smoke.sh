@@ -57,7 +57,7 @@ sleep 1
 term_pane=$(herdr-app status | json 'd["focused_pane"]'); tab=$(herdr-app status | json 'd["tab"]')
 herdr-app do layout.select --stack panel-body --child files >/dev/null; herdr-app do layout.show --id panel >/dev/null
 sleep 1
-expect "Files shows the test workspace" files-shown 'd.get("cwd") or ""' "$fx"
+expect "Files shows the test workspace" summit-files 'd.get("cwd") or ""' "$fx"
 
 viewer() { # viewer <file|diff> <path> [find]: a viewer pane beside the workspace's terminal
   props=$(python3 -I -c '
@@ -81,9 +81,9 @@ else echo "  - Follow is off: skipped"; fi
 noerr "viewer: nested file" files-reveal
 # The viewer keeps the keyboard; switching away and back moves Files along each time.
 herdr-app do space.select --id "$mine" >/dev/null; sleep 2
-expect "space switch with the viewer focused: Files leaves the test workspace" files-shown "'left' if d.get('cwd') and d.get('cwd') != '$fx' else d.get('cwd')" left
+expect "space switch with the viewer focused: Files leaves the test workspace" summit-files "'left' if d.get('cwd') and d.get('cwd') != '$fx' else d.get('cwd')" left
 herdr-app do space.select --id "$space" >/dev/null; sleep 2
-expect "and back: Files shows the test workspace" files-shown 'd.get("cwd") or ""' "$fx"
+expect "and back: Files shows the test workspace" summit-files 'd.get("cwd") or ""' "$fx"
 herdr-app do pane.close --pane "$p" >/dev/null; herdr-app do pane.focus --pane "$term_pane" >/dev/null; sleep 1
 
 search() { # search <mod> <query> <expected matches> [hidden]: types the query, checks matches and rows drawn

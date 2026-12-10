@@ -7,6 +7,7 @@
 //   await view.click("some-id")   calls its click handler, as a click would, and lets tasks finish
 // reset() before each test gives a fresh world (world.mjs); set world.* to shape what the mod sees.
 import { registerHooks } from "node:module";
+import { spawnSync } from "node:child_process";
 import { world, reset, installed, HOME } from "./world.mjs";
 import { NODE } from "./gpui-kit.mjs";
 
@@ -24,15 +25,19 @@ registerHooks({
 export { world, reset, installed, HOME };
 
 // The context object Herdr hands a view: spawn runs the task's first part right away, as Herdr
-// does; timers are only recorded (fire them from world.timers when a test needs to).
+// does, and returns a task that knows when it's done; sleep waits a turn of the event loop, not the
+// time asked; timers are only recorded (fireTimers() runs the one-shot ones).
 function context() {
   const cx = {
     notify() { world.notifies++; },
     spawn(fn) {
-      const task = (async () => fn(cx))().catch((e) => { world.errors.push(e); });
+      let done = false;
+      const task = (async () => fn(cx))().catch((e) => { world.errors.push(e); }).finally(() => { done = true; });
+      task.is_done = () => done;
       world.tasks.push(task);
       return task;
     },
+    sleep: () => new Promise((r) => setImmediate(r)),
     timer: {
       every(ms, fn) { world.timers.push({ ms, fn, every: true }); },
       after(ms, fn) { world.timers.push({ ms, fn }); },
@@ -50,6 +55,27 @@ export async function settle() {
   for (let i = 0; i < 20; i++) await new Promise((r) => setImmediate(r));
 }
 
+// Runs the one-shot timers set so far (cx.timer.after), as if their time had come, then lets tasks run.
+export async function fireTimers() {
+  const due = world.timers.filter((t) => !t.every);
+  world.timers = world.timers.filter((t) => t.every);
+  for (const t of due) t.fn(context());
+  await settle();
+  if (world.errors.length) throw world.errors[0];
+}
+
+// Makes these programs really run (in their cwd), for a test on a real folder or repo: realPrograms("sh", "git").
+// The rest still succeed silently, unless world.exec answers them; a command line that names one of
+// `never` (default: open, trash, pbcopy) is never run, so a test can't touch the desktop or the clipboard.
+export function realPrograms(names, never = ["open", "trash", "pbcopy"]) {
+  const allowed = new Set(names), before = world.exec;
+  world.exec = (cmd, args, options) => {
+    if (!allowed.has(cmd) || args.some((a) => never.some((n) => new RegExp(`(^|[^\\w-])${n}([^\\w-]|$)`).test(a)))) return before?.(cmd, args, options);
+    const r = spawnSync(cmd, args, { cwd: options?.cwd, encoding: "utf8" });
+    return { code: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") };
+  };
+}
+
 export async function mount(url, props = null) {
   world.props = props;
   const { default: View } = await import(url);
@@ -61,12 +87,18 @@ export async function mount(url, props = null) {
   return {
     view, cx,
     render: () => view.render(cx),
-    async click(id) {
+    // A left click; modifiers: { platform, shift, control, alt } for a Cmd- or Shift-click.
+    click(id, modifiers = {}) {
+      return this.trigger(id, "on_click", { click_count: 1, modifiers: { shift: false, alt: false, control: false, platform: false, ...modifiers }, position: { x: 0, y: 0 } });
+    },
+    // Any handler the element recorded, by its name ("on_mouse_down:right", "on_item_click", …), with
+    // what it receives first (default: a mouse event at 0,0 with no modifiers), then cx.
+    async trigger(id, handlerName, event = { position: { x: 0, y: 0 }, modifiers: { shift: false, alt: false, control: false, platform: false } }) {
       const el = find(view.render(cx), id);
-      if (!el) throw new Error(`nothing with id ${id} to click`);
-      const handler = nodeOf(el).handlers.on_click;
-      if (!handler) throw new Error(`${id} has no click handler`);
-      handler({ click_count: 1 }, cx);
+      if (!el) throw new Error(`nothing with id ${id}`);
+      const handler = nodeOf(el).handlers[handlerName];
+      if (!handler) throw new Error(`${id} has no ${handlerName} handler`);
+      handler(event, cx);
       await settle();
       if (world.errors.length) throw world.errors[0];
     },

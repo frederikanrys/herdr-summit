@@ -47,3 +47,6 @@ export const div = () => element("div");
 export const svg = (src) => element("svg", { src });
 export const image = (src) => element("image", { src });
 export const PathBuilder = chain();
+
+// GPUI's window, as the shell exposes it to mods (window.paint_path draws a built path).
+globalThis.window ??= { paint_path: (path, color) => element("path", { path, color }) };

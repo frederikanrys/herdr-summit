@@ -1,7 +1,8 @@
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
-// Clicking a file opens it in a viewer pane beside the terminals (mod viewer), reusing the tab's
-// viewer when there is one; HTML (in the browser), Office files, PDFs and other things only an
-// app can show open in their macOS app. `summit-open <file>` asks the same through data/open/request.json.
+// Clicking a file opens it in a viewer pane beside the terminals (mod summit-viewer, from the
+// summit-viewer package, which Files needs: without it a notice says so and nothing opens), reusing
+// the tab's viewer when there is one; HTML (in the browser), Office files, PDFs and other things only
+// an app can show open in their macOS app. `summit-open <file>` asks the same through data/open/request.json.
 // Names are colored by git status (folders by what changed inside), ignored files are dim, and a
 // right-click opens the summit-files-menu popup: new file/folder, rename and delete (asked in the
 // summit-files-dialog dialog), cut/copy/paste (shared "summit-files.clipboard"), reveal, terminal, copy
@@ -128,6 +129,9 @@ const PASTE = 'src=$1; dir=$2; name=${src##*/}; base=$name; ext=""; ' +
   'if [ ! -d "$src" ]; then case "$name" in ?*.*) base=${name%.*}; ext=.${name##*.};; esac; fi; ' +
   'dest=$dir/$name; n=1; while [ -e "$dest" ] || [ -L "$dest" ]; do if [ $n -eq 1 ]; then dest="$dir/$base copy$ext"; else dest="$dir/$base copy $n$ext"; fi; n=$((n+1)); done; ' +
   'if [ "$3" = cut ]; then mv -n -- "$src" "$dest"; else cp -Rp -- "$src" "$dest"; fi && printf %s "$dest"';
+// The Viewer (summit-viewer) is a package of its own: asked each time a file opens, so installing it
+// while Herdr runs is enough. A missing file reads as empty, not as an error: only content counts.
+const viewerInstalled = () => readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).then(t => Boolean(t), () => false);
 const parentOf = (p) => p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "";
 const failed = (title, r) => notify({ title, body: (r?.stderr || r?.stdout || "").trim().split("\n")[0] || undefined, level: "error" });
 
@@ -472,15 +476,12 @@ export default class Files extends View {
     if (next !== null && next !== this.context?.key) {
       if (this.context) this.saved.set(this.context.key, { folders: this.folders, file: this.file });
       const saved = this.saved.get(next);
-      // Published for tests/smoke.sh (which folder Files shows), after this frame: refresh can run
-      // while drawing, and a shared write there throws.
-      cx.timer.after(1, () => setShared("summit-files.shown", { cwd: cwd ?? null, on: on ?? null }));
-      // Also straight to a file: shared.json is saved in the background, too late for a test.
-      if (!checking()) exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ cwd: cwd ?? null }), `${appHome()}/data/smoke-state/files-shown.json`]).catch(() => null);
       this.context = { key: next, cwd, on }; this.root = cwd; this.on = on; this.entries = new Map(); this.folders = new Set(saved?.folders);
       this.pending = new Set(); this.sel = new Set(); this.anchor = null; this.clearGit(); this.show(null); this.watched = null; this.error = null; this.limited = false;
       this.loading = false; this.again = false; this.dirtyAt = 0; this.lastStatus = undefined; this.ignoredFor = undefined;
       if (saved?.file) this.show(saved.file, cx);
+      this.order = [];
+      this.publish();
     }
     const visiting = next !== null && next !== this.lastKey;
     this.lastKey = next;
@@ -525,6 +526,8 @@ export default class Files extends View {
         if (this.context === context) {
           this.loading = false;
           if (this.again) { this.again = false; this.refresh(cx); }
+          // After an action from data/open/action.json: published by the frame that draws the new listing.
+          else if (this.publishAfter) { this.publishAfter = false; this.publishDue = true; }
         }
         cx.notify();
       }
@@ -574,7 +577,7 @@ export default class Files extends View {
 
   // Viewable files go to the tab's viewer pane (reused, else split in on the right);
   // the rest open in their macOS app.
-  openFile(file, on) {
+  async openFile(file, on) {
     if (EXTERNAL.has(extension(file))) {
       if (on) { notify({ title: "Can't open here", body: `${file.split("/").pop()} is on ${on}; only files on this Mac open in their app.`, level: "warning" }); return; }
       exec("open", [file]).catch(() => notify({ title: "Can't open file", body: file, level: "error" }));
@@ -582,6 +585,10 @@ export default class Files extends View {
     }
     const tab = focused()?.tab ?? null;
     const existing = tab && panes().find(p => p.mod === "summit-viewer" && p.tab === tab);
+    if (!existing && !(await viewerInstalled())) {
+      notify({ title: "Summit Viewer isn't installed", body: `Files opens ${file.split("/").pop()} in the Viewer, from the summit-viewer package. Install it to open files here.`, level: "warning" });
+      return;
+    }
     if (existing) {
       setShared("summit-viewer.open", { tab, file, on, at: Date.now() });
       run("pane.focus", { pane: existing.pane });
@@ -590,25 +597,50 @@ export default class Files extends View {
     }
   }
 
-  // summit-open writes data/open/request.json ({file, at}); whoever renames it first owns it,
-  // so a request opens once even with several copies of this panel, or the script's fallback.
+  // Requests from outside, as files in data/open/, each taken once by whoever renames it first, so
+  // it runs once even with several copies of this panel (or the script's fallback):
+  // - request.json {file, at}: summit-open opening a file, as a click on its row does.
+  // - action.json {action, file, dir, at}: a right-click menu action on the row of that absolute path
+  //   (copy, cut, paste, …; new-file, rename and the like with `name`, as the dialog hands them back).
+  //   The live tests drive the menu through it, since a script can't click. The first copy takes it,
+  //   and drops it unless the path is in the folder it shows.
   listen(cx) {
     const dir = `${appHome()}/data/open`;
-    const claim = async () => {
-      const r = await exec("sh", ["-c", 'mkdir -p "$1" && mv "$1/request.json" "$1/request.taken" 2>/dev/null && cat "$1/request.taken" && rm -f "$1/request.taken"', "claim", dir]).catch(() => null);
-      if (!r || r.code !== 0 || !r.stdout.trim()) return;
-      try {
-        const req = JSON.parse(r.stdout);
-        if (req.file && Date.now() - (req.at ?? 0) < 10000) this.openFile(req.file, null);
-      } catch { /* not a request */ }
+    const take = async (name) => {
+      const r = await exec("sh", ["-c", 'mkdir -p "$1" && mv "$1/$2.json" "$1/$2.taken.$3" 2>/dev/null && cat "$1/$2.taken.$3" && rm -f "$1/$2.taken.$3"', "claim", dir, name, this.id]).catch(() => null);
+      if (!r || r.code !== 0 || !r.stdout.trim()) return null;
+      try { const req = JSON.parse(r.stdout); return Date.now() - (req.at ?? 0) < 10000 ? req : null; } catch { return null; }
     };
-    cx.spawn(async () => {
-      await claim();
+    const claim = async (cx) => {
+      const open = await take("request");
+      if (open?.file) await this.openFile(open.file, null);
+      const act = this.root && !this.on ? await take("action") : null;
+      if (act?.action && (act.file === this.root || act.file?.startsWith(this.root + "/"))) {
+        const path = act.file === this.root ? "" : act.file.slice(this.root.length + 1);
+        this.publishAfter = true;
+        try { await this.act({ ...act, abs: act.file, path, dir: Boolean(act.dir) }, cx); } catch (e) { notify({ title: "That didn't work", body: String(e), level: "error" }); }
+        if (!this.loading) this.publishDue = true;
+        cx.notify();
+      }
+    };
+    cx.spawn(async (cx) => {
+      await claim(cx);
       for (;;) {
         try { await watchFolder(dir); } catch { return; } // the script falls back on its own
-        await claim();
+        await claim(cx);
       }
     });
+  }
+
+  // What the panel shows, for the live tests: data/smoke-state/summit-files.json (written straight to a
+  // file: shared.json is saved in the background, too late for a test). Written when the folder
+  // changes, when a reveal is drawn and after an action from data/open/action.json: rare, not per frame.
+  publish() {
+    if (checking()) return;
+    const clip = shared("summit-files.clipboard");
+    const state = { cwd: this.root ?? null, rows: this.order.map(r => r.path), selected: [...this.sel], revealed: this.revealed,
+      clipboard: clip ? { mode: clip.mode, name: clip.name } : null, at: Date.now() };
+    exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify(state), `${appHome()}/data/smoke-state/summit-files.json`]).catch(() => null);
   }
 
   rows(prefix, depth, out, t, hidden = false) {
@@ -723,7 +755,9 @@ export default class Files extends View {
     const t = theme();
     this.revealIndex = null; this.order = [];
     const rows = this.file ? [] : this.rows("", 0, [], t);
-    if (this.scrollPending && this.revealIndex !== null) { this.scroll.scroll_to_item(this.revealIndex); this.scrollPending = false; }
+    if (this.scrollPending && this.revealIndex !== null) { this.scroll.scroll_to_item(this.revealIndex); this.scrollPending = false; this.publishDue = true; }
+    // The rows this frame draws (a timer: shared state can't be read for a write while drawing).
+    if (this.publishDue) { this.publishDue = false; cx.timer.after(1, () => this.publish()); }
     // bare: no card of its own, for a layout that frames the panel itself (Herdr's sheet look).
     const bare = props()?.bare === true;
     return v_flex().id("files").size_full().min_h(0).overflow_hidden().text_color(t.foreground).text_size(13)
