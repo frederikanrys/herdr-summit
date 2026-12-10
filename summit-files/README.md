@@ -1,6 +1,6 @@
 # Summit Files
 
-A file tree beside your terminals that follows the folder you are working in, with git colours, a right-click menu (new, cut, copy, paste, rename, trash, copy path, add to .gitignore, View History) and drag and drop. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Tested on Herdr 0.1.20.
+A file tree beside your terminals that follows the folder you are working in, with git colours, a right-click menu (new, cut, copy, paste, rename, trash, copy path, add to .gitignore, View History) and drag and drop. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Version 1.0.0. Requires Herdr 0.1.20 or later; tested on 0.1.20.
 
 ![Summit Files](preview.png)
 

@@ -1,6 +1,6 @@
 # Summit Viewer
 
-A Viewer pane beside your terminals: code with syntax colours, rendered markdown (Obsidian notes too), images, and live Git diffs. Local text files open ready to edit and save by themselves. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Tested on Herdr 0.1.20.
+A Viewer pane beside your terminals: code with syntax colours, rendered markdown (Obsidian notes too), images, and live Git diffs. Local text files open ready to edit and save by themselves. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Version 1.0.0. Requires Herdr 0.1.20 or later; tested on 0.1.20.
 
 ![Summit Viewer](preview.png)
 

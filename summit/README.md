@@ -120,4 +120,4 @@ Each part also installs on its own, on your own layout: see its README.
 | [summit-go-to-file](../summit-go-to-file/) | Go to File |
 | [summit-find-in-files](../summit-find-in-files/) | Find in Files |
 
-MIT licence, see [LICENSE](../LICENSE). Tested on Herdr 0.1.20.
+Summit 1.0.0. MIT licence, see [LICENSE](../LICENSE). Requires Herdr 0.1.20 or later; tested on 0.1.20.

@@ -1,6 +1,6 @@
 # Summit Tabs
 
-The Summit layout's tab bar: the space's colour chip, its tabs with their program icon and live agent status, a + button, and Files and Git buttons that open the side panel, remembered per space. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Tested on Herdr 0.1.20.
+The Summit layout's tab bar: the space's colour chip, its tabs with their program icon and live agent status, a + button, and Files and Git buttons that open the side panel, remembered per space. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Version 1.0.0. Requires Herdr 0.1.20 or later; tested on 0.1.20.
 
 ![Summit Tabs](preview.png)
 

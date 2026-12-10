@@ -31,6 +31,8 @@ For the agent adding Summit to the Herdr home (`~/.config/herdr-app`). Summit is
    1. `summit-viewer`: the others open files in it.
    2. `summit-files`, `summit-git`, `summit-spaces`, `summit-tabs`, `summit-go-to-file`, `summit-find-in-files`, in any order.
 
+   Summit 1.0.0 needs each package at version 1.0.0 or later (the `version` in its mods' `mod.json`).
+
    From each recipe's Install, do the Copy and Keys steps. Step 4 below checks every mod. Skip these under Summit:
    - each recipe's own "Tell the person first": step 1 covers them;
    - every placement step: cloning `main`, adding or changing blocks, summit-viewer's `link_handlers` step (the layout already has `"link_handlers": ["summit-file-link"]`), and summit-spaces' `layout.switch`. This layout already holds every mod.

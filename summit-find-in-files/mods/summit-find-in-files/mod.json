@@ -1,2 +1,2 @@
-{ "place": "none", "title": "Find in Files", "overlay": { "kind": "dialog", "width": 900, "height": 660 },
+{"version": "1.0.0",  "place": "none", "title": "Find in Files", "overlay": { "kind": "dialog", "width": 900, "height": 660 },
   "palette": [{ "title": "Find in Files", "command": "mod.open", "args": { "name": "summit-find-in-files" }, "words": "search grep text" }] }

@@ -1,6 +1,6 @@
 # Summit Git
 
-A Git panel: the commit graph of the repo you are working in, with branch, remote and tag labels, a row for uncommitted changes, and Git's everyday actions on a right-click. In a folder that isn't a repo it lists the repos under it (Manygit). Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Tested on Herdr 0.1.20.
+A Git panel: the commit graph of the repo you are working in, with branch, remote and tag labels, a row for uncommitted changes, and Git's everyday actions on a right-click. In a folder that isn't a repo it lists the repos under it (Manygit). Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Version 1.0.0. Requires Herdr 0.1.20 or later; tested on 0.1.20.
 
 ![Summit Git](preview.png)
 

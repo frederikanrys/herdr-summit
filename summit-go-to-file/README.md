@@ -1,6 +1,6 @@
 # Summit Go to File
 
-Press Shift twice (or ⌘⇧O) and type a few letters: the best matching files of the repo you are working in show as you type, as in IntelliJ ("ccc" finds `chat-composer.component.ts`). With the field empty it lists the files you opened last. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Tested on Herdr 0.1.20.
+Press Shift twice (or ⌘⇧O) and type a few letters: the best matching files of the repo you are working in show as you type, as in IntelliJ ("ccc" finds `chat-composer.component.ts`). With the field empty it lists the files you opened last. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Version 1.0.0. Requires Herdr 0.1.20 or later; tested on 0.1.20.
 
 ![Summit Go to File](preview.png)
 

@@ -1,6 +1,6 @@
 # Summit Find in Files
 
-Press ⌘⇧F and search the repo you are working in as you type: every matching line with its file and line number, and a preview of the selected match. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Tested on Herdr 0.1.20.
+Press ⌘⇧F and search the repo you are working in as you type: every matching line with its file and line number, and a preview of the selected match. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Version 1.0.0. Requires Herdr 0.1.20 or later; tested on 0.1.20.
 
 ![Summit Find in Files](preview.png)
 

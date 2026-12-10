@@ -1,6 +1,6 @@
 # Summit Spaces
 
-A Spaces list for the sidebar: each space with its sessions under it (agents with their title, time and status; other tabs with their program and folder), and groups: folders of spaces you open, close and fill by dragging. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Tested on Herdr 0.1.20.
+A Spaces list for the sidebar: each space with its sessions under it (agents with their title, time and status; other tabs with their program and folder), and groups: folders of spaces you open, close and fill by dragging. Part of [Summit](../), for [Herdr](https://herdr.dev). macOS only. Version 1.0.0. Requires Herdr 0.1.20 or later; tested on 0.1.20.
 
 ![Summit Spaces](preview.png)
 
