@@ -2,9 +2,13 @@
 
 An IntelliJ-style workspace for [Herdr](https://herdr.dev): a Files panel and a viewer beside the terminals, Go to File (Shift twice), Find in Files (⌘⇧F), spaces with their sessions and groups, and a Git panel. One layout, and each feature also installable on its own layout.
 
+![Summit](summit/preview.png)
+
 **New here?** Read [Getting started](summit/README.md): what you need, how to install, a tour of the window, and how to report a problem.
 
 ## Install
+
+You need a Mac with Apple Silicon, [Herdr](https://herdr.dev) 0.1.20 or later, and `git` and `python3` (Apple's Command Line Tools: `xcode-select --install`). While this repository is private, accept your invitation to it, and make sure your agent can read it: be signed in with `gh auth login`, or clone the repository and give the agent the folder instead of the link.
 
 The whole window: ask your Herdr agent
 
