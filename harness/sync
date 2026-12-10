@@ -16,7 +16,7 @@ for mod in $(for p in $pkgs; do [ -d "$repo/$p" ] || { echo "sync: no package $p
   rsync -a --delete --exclude '*.d.ts' --exclude jsconfig.json --exclude __pycache__ --exclude .DS_Store --exclude '*.error' "$mod" "$home/mods/$name/"
   n=$((n + 1))
 done
-for layout in $(for p in $pkgs; do ls "$repo/$p"/layouts/*.json 2>/dev/null || true; done); do
+for layout in $(for p in $pkgs; do ls "$repo/$p"/layouts/*.json "$repo/$p"/layouts/*.svg 2>/dev/null || true; done); do
   [ -e "$layout" ] || continue
   mkdir -p "$home/layouts"
   cmp -s "$layout" "$home/layouts/$(basename "$layout")" || cp "$layout" "$home/layouts/$(basename "$layout")"

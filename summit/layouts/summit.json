@@ -1,5 +1,6 @@
 {
   "title": "Summit",
+  "preview": "layouts/summit.svg",
   "id": "root",
   "cloned_from": {
     "name": "main",

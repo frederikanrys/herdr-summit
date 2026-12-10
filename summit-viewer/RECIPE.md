@@ -6,20 +6,52 @@ A Viewer pane beside your terminals. It shows code with syntax colours, renders 
 
 ## Install
 
-For the installing agent. Before you copy anything, tell the person:
+For the agent adding this package to the Herdr home (`~/.config/herdr-app`). macOS only.
 
-- The mods run programs: `git`, `find`, `sh`, `mkdir`, `open` and `hc read`.
-- They read any file the person opens, wherever it is.
-- They write the files the person edits, and some state under `~/.config/herdr-app/data/`.
-- They make no network calls. Web links in a rendered page open in the default browser through `open`.
+It needs `git` on the PATH for diffs and wiki links. The optional `summit-open` script (step 6) needs `python3` and `herdr-app` on the PATH.
 
-Then:
+1. **Tell the person first**, before you copy anything:
+   - **Programs:**
+     - `git`: the `git diff` or `git show` arguments the Git panel hands over (they must contain `diff` or `show`), and `git rev-parse --show-toplevel` for wiki links.
+     - `find`, to look for a `[[Note]]` under the repository.
+     - `sh`: with `mkdir` and `ln -sfn` to link images; and, in the link handler, a test whether a clicked path, or a path found on screen, is a file or a folder.
+     - `mkdir`, and `open`: Open in its app, `open -R` for Show in Finder, and web links in a rendered page.
+     - `hc read <terminal>`, in the link handler: when the ⌘-clicked text isn't a whole path, it reads the clicked terminal's text (the last 400 lines) to find the full path.
+   - **Files outside its folder:**
+     - It reads any file the person opens, wherever it is, and `mods/summit-files/mod.json` in the Herdr home, to know whether Files is installed.
+     - It writes the files the person edits.
+     - It writes a symlink for each image it shows in `data/viewer-images/` in the Herdr home. They are never cleaned up.
+     - When a pane closes with edits it can't save, it writes them to `data/viewer-unsaved/` in the Herdr home.
+     - It watches the shown file's folder, and the repository of a diff of uncommitted work.
+   - **The link handler** sees every ⌘-click on a file path in a terminal. It opens files in the Viewer and passes the rest on to Herdr: files that open in their app, paths that don't exist, folders when Files isn't installed, and clicks in terminals on other machines.
+   - **`summit-open`** (only if the person wants it, step 6): it runs `python3 -I`, `mkdir`, `mv`, `rm`, `open`, `herdr-app status` and `herdr-app do pane.split`. With summit-files installed, it writes `data/open/request.json` in the Herdr home.
+   - **Network:** none. Web links in a rendered page open in the default browser through `open`.
+   - **Test hook:** as a Viewer pane starts, it reads `data/smoke/summit-viewer.on` in the Herdr home. Only when that file exists and isn't empty does it run `sh` to take requests from `data/smoke/summit-viewer.json`, watch `data/smoke/`, and write `data/smoke-state/summit-viewer.json` and `data/smoke-state/reveal.json`. An install never creates that file. The link handler has no test hook.
+2. **Copy** `mods/summit-viewer/` and `mods/summit-file-link/` (relative to the package folder) to `mods/` in the Herdr home.
+   - Keep `bin/summit-open` executable (`cp -R` does).
+   - Leave out `gpui-kit.d.ts` and `jsconfig.json`: Herdr writes them itself.
+   - Copy nothing else from the package: not `README.md`, `RECIPE.md`, `preview.png`, `tests/` or `keys.json` (step 3 merges it).
+   - If either folder exists already: when `mods/summit-viewer/` holds `text.js` and `bin/summit-open`, and `mods/summit-file-link/` holds `link.js` and `scan.js`, it is an earlier copy of this package, so ask before replacing it. Anything else: stop and ask. Never rename: the other Summit packages open the mod as `summit-viewer`, and layouts name `summit-file-link` in `link_handlers`.
+3. **Keys.** Merge the package's `keys.json` into `keys.json` in the Herdr home. It holds one key: `"cmd-f": "summit-viewer.find"` in the section `"mod:summit-viewer"`.
+   - Add the section if it is missing. Other Summit packages add keys to the same section, so add to it; never replace it.
+   - If `cmd-f` is already bound in that section, ask before replacing it. On "no", skip it and tell the person: ⌘F still opens find after a click on the Viewer's header, page, image or diff, but not from inside the editor's text.
+4. **The link handler.**
+   - **The Summit layout:** nothing to do. Its root has `"link_handlers": ["summit-file-link"]`.
+   - **A personal layout:** Herdr adds `summit-file-link` to the layout's root `link_handlers` the first time it sees the mod. Read the root afterwards. `link_handlers` is an array: if `"summit-file-link"` is missing, append it and keep the others.
+   - **A shipped layout** (`main`, `terminals`, `win98`): it is read-only. Clone it first, for example `herdr-app do layout.clone '{"name":"main"}'`. Cloning switches the window to the clone, so tell the person first. Then check the clone's root `link_handlers` as above.
+   - Note whether `layout.error` exists in the Herdr home before you edit a layout. After editing, it must be absent or unchanged.
+5. **Check** both mods, with the Herdr home's path for `<Herdr home>`:
 
-1. Copy `mods/summit-viewer/` and `mods/summit-file-link/` to `~/.config/herdr-app/mods/`. Leave out `RECIPE.md`, `preview.png` and `tests/`.
-2. Merge `keys.json` into the person's `~/.config/herdr-app/keys.json`: add `"cmd-f": "summit-viewer.find"` to the `"mod:summit-viewer"` section. Other Summit packages add keys to the same section, so add to it rather than replacing it. Ask before replacing a key the person already uses there.
-3. The link handler. On a personal layout, Herdr adds `summit-file-link` to the layout's root `link_handlers` the first time it sees the mod. On a shipped layout (`main`, `terminals`, `win98`), clone it first (`herdr-app do layout.clone '{"name":"main"}'`). Then make sure the clone's root has `"link_handlers": ["summit-file-link"]`, and add it if it is missing.
-4. Optional: offer `summit-open` for the shell. Ask the person first, then link it: `ln -s ~/.config/herdr-app/mods/summit-viewer/bin/summit-open ~/.local/bin/summit-open`. It needs `python3`, plus `herdr-app` on the PATH (the app links it into `~/.local/bin`). It works best with summit-files installed (see How it behaves).
-5. Run `herdr-app check ~/.config/herdr-app/mods/summit-viewer` and `herdr-app check ~/.config/herdr-app/mods/summit-file-link`. Both must pass.
+   ```sh
+   herdr-app check <Herdr home>/mods/summit-viewer
+   herdr-app check <Herdr home>/mods/summit-file-link
+   ```
+
+   Each passes when it prints `check passed: …` and exits 0. WARN lines after it, such as "a reload stranded script tasks that will never settle", are expected: the mod's timers and tasks outlive the one-shot check. The check doesn't lay out the mod. It doesn't check that Herdr's shipped mods (`workspace-chrome`, `pane`; always there in a real Herdr) or summit-files are present.
+6. **Optional: `summit-open` for the shell.** Ask the person first. Then link it: `ln -s <Herdr home>/mods/summit-viewer/bin/summit-open ~/.local/bin/summit-open`.
+   - A symlink is safe: the script finds nothing through `$0`. It finds the Herdr home from `HERDR_APP_HOME`, else at its default place.
+   - `~/.local/bin` must be on the PATH, and so must `python3` and `herdr-app` (the app links `herdr-app` into `~/.local/bin`).
+   - It works best with summit-files installed (see How it behaves).
 
 Nothing docks by itself (`"place": "none"`). A Viewer pane opens when:
 
@@ -97,7 +129,7 @@ The query turns `ansi1` when nothing matches.
   - If you can't save the file, a "Can't save" toast appears.
   - If an agent changed the file meanwhile, saving stops and the conflict strip asks: Reload (theirs) or Overwrite (yours). A file you asked to open waits for the answer.
 - **Disk changes with nothing unsaved**: the editor takes the new text silently.
-- **Closing with edits that can't be saved**: they are kept in `~/.config/herdr-app/data/viewer-unsaved/<time> <name>`.
+- **Closing with edits that can't be saved**: they are kept in `data/viewer-unsaved/<time> <name>` in the Herdr home.
 - **Read-only files**: files over 400,000 characters show truncated ("… (file truncated)"). Files on other machines are read-only too. Files over 1 MiB, and binary files, show a message instead.
 
 **Preview and source.** For markdown and HTML, ⌘E (or the header button) switches between the source and the rendered page. The choice is kept for later files in that pane and across restarts. A new pane starts in source.
@@ -148,7 +180,7 @@ The query turns `ansi1` when nothing matches.
 **`summit-open <file>`** from a shell:
 
 - Office files, PDFs, HTML and the like open in their app.
-- With summit-files installed, other files are handed to the Files panel through `~/.config/herdr-app/data/open/request.json`, as if clicked there, so the tab's Viewer is reused. If no panel takes the request within 1.5 s, the script takes it back.
+- With summit-files installed, other files are handed to the Files panel through `data/open/request.json` in the Herdr home, as if clicked there, so the tab's Viewer is reused. If no panel takes the request within 1.5 s, the script takes it back.
 - Without summit-files, or when no panel took it, it splits a new Viewer in to the right of the focused pane at once.
 - It prints where the file went. It exits with 2 on wrong usage and 1 for a missing file.
 
@@ -233,17 +265,27 @@ Files outside its folder:
 
 ## Done when
 
-- `herdr-app check` passes for `mods/summit-viewer` and `mods/summit-file-link`.
-- `harness/test summit-viewer` passes:
-  - `tests/viewer.test.mjs`: diff rows and their numbers, find with and without Match case, markdown blocks, the Obsidian clean-up;
-  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't; a diff waiting behind a save conflict is named in the strip; on a layout without Summit's panel no layout command runs; an unnamed Viewer pane is renamed "Viewer" and a named one is left alone;
-  - `tests/file-link.test.mjs`: a file goes to the tab's Viewer through `summit-viewer.open` (or a split when there is none); a line number goes along; Files reveals the file when installed; a folder is revealed or passed on; the panel is shown only on a layout that has it; a click writes nothing;
-  - `tests/summit-open.test.mjs`: without summit-files, `summit-open` splits a Viewer in at once;
-  - `tests/live.sh`, in a private Herdr: a code file and a markdown file open with find; the live diff of an uncommitted README draws; a file three folders deep opens; nothing is revealed without Files; Follow reveals the opened file once summit-files is installed.
-- By hand:
+**After installing** (the installing agent or the person):
+
+- `mods/summit-viewer/` (with `main.js`, `text.js`, `mod.json` and an executable `bin/summit-open`) and `mods/summit-file-link/` (with `link.js`, `scan.js` and `mod.json`) are in the Herdr home.
+- `keys.json` in the Herdr home has `"cmd-f": "summit-viewer.find"` in its `"mod:summit-viewer"` section, unless the person declined it. Keys other packages put in that section are still there.
+- `herdr-app check` prints `check passed: …` and exits 0 for `summit-viewer` and `summit-file-link`.
+- The shown layout's root `link_handlers` includes `"summit-file-link"`.
+- `layout.error` in the Herdr home is absent, or unchanged if it was there before.
+- If the person wanted `summit-open`: `command -v summit-open` finds it, and `summit-open` with no argument prints its usage and exits 2.
+- In the app:
   - ⌘-click `README.md:3` in a terminal: the Viewer opens beside it with line 3 selected.
   - Type in it: "Editing", then "Saved" a second later.
   - Run `sleep 1; echo more >> README.md` in the terminal and type in the Viewer at once: the save stops and the conflict strip appears.
   - ⌘E renders the markdown.
   - ⌘F, type a word, press Enter: the next match is highlighted.
   - `summit-open` on an image shows it in the Viewer.
+
+**In the repo** (for maintainers, from the clone's root):
+
+- `harness/test summit-viewer` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first (the EXTERNAL list in its four copies), then the package's `tests/` with the repo's `harness/`:
+  - `tests/viewer.test.mjs`: diff rows and their numbers, find with and without Match case, markdown blocks, the Obsidian clean-up;
+  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't; a diff waiting behind a save conflict is named in the strip; on a layout without Summit's panel no layout command runs; an unnamed Viewer pane is renamed "Viewer" and a named one is left alone;
+  - `tests/file-link.test.mjs`: a file goes to the tab's Viewer through `summit-viewer.open` (or a split when there is none); a line number goes along; Files reveals the file when installed; a folder is revealed or passed on; the panel is shown only on a layout that has it; a click writes nothing;
+  - `tests/summit-open.test.mjs`: without summit-files, `summit-open` splits a Viewer in at once;
+  - `tests/live.sh`, in a private Herdr: a code file and a markdown file open with find; the live diff of an uncommitted README draws; a file three folders deep opens; nothing is revealed without Files; Follow reveals the opened file once summit-files is installed.

@@ -6,11 +6,31 @@ The tab bar across the top of the Summit layout. On the left is a small colored 
 
 ## Install
 
-Summit Tabs comes with the Summit layout: installing the `summit` package installs it, and the layout's `tabs` block shows it. It is not meant for other layouts. On another layout it needs the node ids listed under Built from, and summit-files and summit-git behind its Files and Git buttons. Copy `mods/summit-tabs/` to `~/.config/herdr-app/mods/summit-tabs/` and check it:
+For the agent adding this package to the Herdr home (`~/.config/herdr-app`). Summit Tabs belongs to the Summit layout. Installing the `summit` package installs it, and that layout's `tabs` block already shows it. On its own it fits only a clone of Herdr's `main` (step 4).
 
-```sh
-herdr-app check ~/.config/herdr-app/mods/summit-tabs
-```
+1. **Tell the person first**, before you copy anything:
+   - **Programs:** none in normal use.
+   - **Files outside its folder:** it draws icons from Herdr's shipped mods (`mods/files/file.svg`, `mods/pane/close.svg`, `mods/workspace-chrome/spinner.svg`) and from summit-git (`mods/summit-git/icons/graph.svg`). It writes no files.
+   - **Test hook:** as the bar starts, it reads `data/smoke/summit-tabs.on` in the Herdr home. Only when that file exists and isn't empty does it run `sh` to take requests from `data/smoke/summit-tabs.json`, watch `data/smoke/` and write `data/smoke-state/summit-tabs.json`. An install never creates that file.
+   - **Network:** none.
+2. **Copy** `mods/summit-tabs/` (relative to the package folder) to `mods/summit-tabs/` in the Herdr home.
+   - Leave out `gpui-kit.d.ts` and `jsconfig.json`: Herdr writes them itself.
+   - Copy nothing else from the package: not `README.md`, `RECIPE.md`, `preview.png` or `tests/`.
+   - If `mods/summit-tabs/` exists already: when its `mod.json` has `"title": "Tabs"` and `cloned_from` `tabs`, it is an earlier copy of this package, so ask before replacing it. Anything else: stop and ask. Never rename the folder: the Summit layout names the mod `summit-tabs`.
+3. **Keys:** none. The package has no `keys.json`.
+4. **Place.** Read the shown layout's file first. Note whether `layout.error` exists in the Herdr home before you edit a layout.
+   - **The Summit layout:** nothing to place. Its `tabs` block holds `summit-tabs`.
+   - **Herdr's `main`:** it is read-only. Clone it with `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`. Cloning switches the window to the clone, so tell the person first. Then go on as for a clone of `main`.
+   - **A clone of `main`** (its `cloned_from.name` is `main`): Summit Tabs can replace the tab bar. Ask the person first, then:
+     - Set the `content` of the block with id `tabs` to `{ "mod": "summit-tabs" }`. Keep its `"window_drag": true`.
+     - The Files and Git buttons need the nodes `panel` (a column), `panel-body` (a stack inside it), and `panel-body`'s children `files` and `graph`. A clone of `main` has `panel`, `panel-body` and `files`, but no `graph`.
+     - Install summit-files and summit-git from their recipes. Summit Files' recipe sets the `files` block to `{ "mod": "summit-files", "props": { "bare": true } }`.
+     - Add `{ "id": "graph", "type": "block", "content": { "mod": "summit-git" } }` to `panel-body`'s `children`.
+     - Without summit-git, the Git button has no icon and opens an empty panel.
+   - **Any other layout:** tell the person that Summit Tabs is meant for the Summit layout, and ask before going on.
+   - The colour chip reads the shared key `space.colors`. summit-spaces fills it, and so do Herdr's own Spaces lists. A space without an entry gets `ansi6`.
+   - After editing a layout, `layout.error` must be absent or unchanged.
+5. **Check:** `herdr-app check <Herdr home>/mods/summit-tabs`, with the Herdr home's path for `<Herdr home>`. It passes when it prints `check passed: …` and exits 0. WARN lines after it, such as "a reload stranded script tasks that will never settle", are expected: the mod's timers and tasks outlive the one-shot check. The check doesn't lay out the mod. It doesn't check that summit-files, summit-git or Herdr's shipped mods (`files`, `pane`, `workspace-chrome`; always there in a real Herdr) are present.
 
 ## What you see
 
@@ -184,8 +204,22 @@ Summit added:
 
 ## Done when
 
-- `herdr-app check ~/.config/herdr-app/mods/summit-tabs` passes.
-- `harness/test summit-tabs` passes the unit tests in `tests/tab-bar.test.mjs`:
+**After installing** (the installing agent or the person):
+
+- `mods/summit-tabs/` in the Herdr home holds `main.js`, `mod.json` and the four `win-*.svg` icons.
+- No keys were merged: the package has none.
+- `herdr-app check <Herdr home>/mods/summit-tabs` prints `check passed: …` and exits 0.
+- `layout.error` in the Herdr home is absent, or unchanged if it was there before.
+- In the app, with Summit (or the edited clone of `main`) shown:
+  - the bar starts right after the sidebar, with the space's chip, its tabs, `+`, Files and Git;
+  - Files opens the panel on Files, Git switches it to Git, and Git again closes it;
+  - a new tab shows in the bar;
+  - hiding the sidebar moves the chip clear of the window buttons;
+  - an agent working in a tab shows the spinner.
+
+**In the repo** (for maintainers, from the clone's root):
+
+- `harness/test summit-tabs` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first, then the unit tests in `tests/tab-bar.test.mjs` with the repo's `harness/`:
   - the chip shows the space's letter on its color, an emoji when the name starts with one, and the branch in its tooltip; a click opens the picker;
   - tabs show an agent's live title, a given name, or the program's name, and only the shown space's tabs;
   - a spinner while working, a dot when blocked or done, nothing when idle, " Z" when zoomed;
@@ -198,13 +232,9 @@ Summit added:
   - switching spaces closes the panel for a space that never had one, and restores Git for the space that had it;
   - a wheel notch runs `tab.next` or `tab.prev`;
   - window buttons appear and work where the system draws none.
-- `summit/tests/live.sh` passes its tab bar steps in a live Herdr with the Summit layout:
+- The package has no live test of its own. `harness/test summit` runs `summit/tests/live.sh` in a private Herdr with the Summit layout. Its tab bar steps:
   - the bar shows the workspace's space and its one tab;
   - Files opens the Files panel;
   - Git switches the panel to Git;
   - Git again closes it;
   - a new tab shows in the bar.
-- In the app, with Summit shown:
-  - the bar starts right after the sidebar;
-  - hiding the sidebar moves the chip clear of the window buttons;
-  - an agent working in a tab shows the spinner.

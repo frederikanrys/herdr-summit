@@ -6,17 +6,33 @@ A Git panel for Herdr. It shows the history of the repository your focused termi
 
 ## Install
 
-For the installing agent:
+For the agent adding this package to the Herdr home (`~/.config/herdr-app`).
 
-1. Copy `summit-git/mods/summit-git/` to `~/.config/herdr-app/mods/summit-git/`. Copy the whole folder, icons included. Keep the name: the dialogs and menus open the mod as `summit-git`, and the icon paths are `mods/summit-git/icons/…`. If that folder already exists it is likely an earlier copy of this package: ask the person before replacing it. Renaming it would mean changing every `summit-git` name in the code.
-2. It needs the **summit-viewer** package for diffs. Install that too, from its own recipe. Without it, a file click only shows a notice.
-3. It needs `git` on the PATH (and `find`, `env`, which macOS has).
-4. The mod has `"place": "none"`, so nothing appears by itself. Put it on the person's window in one of these ways, and ask which they want:
-   - **A panel in their layout.** In a personal layout, add a block where they want it, for example beside the tab block:
-     `{ "id": "git", "type": "block", "size": { "px": 460 }, "content": { "mod": "summit-git" } }`.
-     Herdr's own `main` layout is read-only: clone it first with `herdr-app do layout.clone '{"name":"main","as":"my-main"}'`, then add the block to the clone's `sheet` row, after its `panel` column. The person shows and hides it with `layout.toggle {id: "git"}`. Offer to bind a key to that, and ask before taking a key they already use.
+It needs:
+
+- the **summit-viewer** package for diffs. Install that too, from its own recipe. Without it, a file click only shows a notice.
+- `git` on the PATH (and `find` and `env`, which macOS has).
+
+1. **Tell the person first**, before you copy anything:
+   - **Programs:** `git` for everything: reads with `--no-optional-locks`, and the actions the person picks from a menu or dialog (checkout, branch, tag, merge, rebase, cherry pick, revert, reset, commit, stash, push, pull, fetch). `env`, to run fetch, pull and push with Git's login prompts off. `find`, for Manygit's search for repositories. On a space on another machine these run there.
+   - **Files outside its folder:** the repositories it shows, through `git` and `find`. It watches the shown repository's folder (and the main `.git` of a linked worktree), and the `.git` folder of each repository Manygit lists. It reads `mods/summit-viewer/mod.json` in the Herdr home, to know whether the Viewer is installed. It writes files only through the git actions the person picks.
+   - **Network:** the mod makes no web requests. Fetch, Fetch all, Pull, Push and Delete remote branch reach the repository's own remotes through `git`. Open on *host* opens the browser. `update.js` holds an update check against GitHub, but it is switched off (`CHECK = false`) and never makes a request.
+   - **Test hook:** as a graph starts, it reads `data/smoke/summit-git.on` in the Herdr home. Only when that file exists and isn't empty does it run `sh` to take requests from `data/smoke/summit-git.json`, watch `data/smoke/` and write `data/smoke-state/summit-git.json`. An install never creates that file.
+2. **Copy** `mods/summit-git/` (relative to the package folder) to `mods/summit-git/` in the Herdr home. Copy the whole folder as it is, icons, licence files and `update.js` included.
+   - Leave out `gpui-kit.d.ts` and `jsconfig.json`: Herdr writes them itself.
+   - Copy nothing else from the package: not `README.md`, `RECIPE.md`, `preview.png` or `tests/`.
+   - If `mods/summit-git/` exists already: when its `mod.json` has `cloned_from` `git-graph` and the folder holds `repos.js` and `testing.js`, it is an earlier copy of this package, so ask before replacing it. Anything else (the upstream Git Graph mod, say): stop and ask. Never rename the folder: the dialogs and menus open the mod as `summit-git`, and the icon paths are `mods/summit-git/icons/…`.
+3. **Keys:** none. The package has no `keys.json`.
+4. **Place.** The mod has `"place": "none"`, so nothing appears by itself. Note whether `layout.error` exists in the Herdr home before you edit a layout. Ask the person which way they want:
+   - **The Summit layout:** nothing to place. Its `graph` block holds `summit-git`, behind the tab bar's Git button.
+   - **A panel in their layout.** Herdr's `main` is read-only: clone it first with `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`. Cloning switches the window to the clone, so tell the person first.
+     - Read the layout file. Find the row that holds the block whose content is `{ "tab": "active" }`. (In a clone of `main`, that row has the id `sheet`.)
+     - Check that no node in the layout has the id `git`. If one does, pick another id and use it below.
+     - Put this block right after the `{ "tab": "active" }` block, in the same row: `{ "id": "git", "type": "block", "size": { "px": 460 }, "content": { "mod": "summit-git" } }`.
+     - The person shows and hides it with `herdr-app do layout.toggle --id git`. Offer to bind a key to that in the `global` section of `keys.json`: `"layout.toggle:git"`. Ask before taking a key they already use.
    - **A pane in a tab.** `herdr-app do pane.split --direction right --mod summit-git`. Give `--props '{"folder": "/path/to/repo"}'` to pin it to one folder instead of following the focused terminal.
-5. Run `herdr-app check ~/.config/herdr-app/mods/summit-git`. It must pass. Then check `layout.error` if a layout was edited, and look at the panel in the app.
+   - After editing a layout, `layout.error` must be absent or unchanged.
+5. **Check:** `herdr-app check <Herdr home>/mods/summit-git`, with the Herdr home's path for `<Herdr home>`. It passes when it prints `check passed: …` and exits 0. WARN lines after it, such as "a reload stranded script tasks that will never settle", are expected: the mod's timers and tasks outlive the one-shot check. The check doesn't lay out the mod. It doesn't check that summit-viewer or Herdr's shipped mods are present.
 
 ## What you see
 
@@ -118,7 +134,7 @@ Other files:
 
 **Network:** the mod makes no web requests itself. Fetch, Pull, Push and Delete remote branch reach the repository's own remotes through git. Open on *host* opens the browser.
 
-**Files outside its folder:** the repositories it shows, through git and `find`; `~/.config/herdr-app/mods/summit-viewer/mod.json`, to see whether the Viewer is installed. It writes none, except the test hook's files (below).
+**Files outside its folder:** the repositories it shows, through git and `find`; `mods/summit-viewer/mod.json` in the Herdr home, to see whether the Viewer is installed. It writes none, except the test hook's files (below).
 
 **Art:** 22 SVG icons in `icons/` (24×24, `currentColor` strokes, tinted with `svg()`), drawn after Lucide (ISC, `icons/LICENSE-lucide.txt`). A Manygit row's agent items use the agent's own icon from Herdr.
 
@@ -133,21 +149,32 @@ Other files:
 - **Closed popups cancel their tasks.** The menu runs an action, then closes itself. A dialog closes only after git answers.
 - **Stale actions.** Git has no transaction. The HEAD and branch check catches a change made since the menu opened; it can't stop one made during the action.
 - **Limits:** 300 commits per page; 500 files in a commit's details ("and N more"); 500 repositories in Manygit; a scan depth of 1 to 5; 24 folders and 200 commits' details kept in memory.
-- **Dead code:** `update.js` (an update check against the upstream project, with `CHECK = false`: no request is ever made, and the "Update Graph" button and the `update` role never show) and the inline diff in `graph.js` (`inlineDiff`, the diff view in `detailsPane`, `diffRows`), since diffs go to the Viewer. A fresh build can leave both out.
+- **Dead code:** `update.js` (an update check against the upstream project, with `CHECK = false`: no request is ever made, and the "Update Graph" button and the `update` role never show) and the inline diff in `graph.js` (`inlineDiff`, the diff view in `detailsPane`, `diffRows`), since diffs go to the Viewer. A fresh build from this recipe can leave both out. An install copies the folder as it is, `update.js` included.
 - **Nothing may ask for a login.** Fetch, Pull and Push run as `env GCM_INTERACTIVE=0 GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git …` (`NO_PROMPT` in `repos.js`), so a missing login fails with git's message instead of waiting on a prompt no one sees. Saved credentials and SSH keys still work.
-- **The test hook** (`testing.js`) runs only when `~/.config/herdr-app/data/smoke/summit-git.on` exists and isn't empty as a graph starts. It then takes requests from `data/smoke/summit-git.json` and writes `data/smoke-state/summit-git.json`. It does nothing otherwise.
+- **The test hook** (`testing.js`) runs only when `data/smoke/summit-git.on` in the Herdr home exists and isn't empty as a graph starts. It then takes requests from `data/smoke/summit-git.json` and writes `data/smoke-state/summit-git.json`. It does nothing otherwise.
 - `jsconfig.json` and `gpui-kit.d.ts` in the folder are editor aids that Herdr writes. They aren't needed at run time.
 - `mods/summit-git/icons/graph.svg` is also used by the `summit-tabs` package's panel button: keep that path.
 - macOS only. Remote spaces work through `exec {on}` but are polled every 15 s, not watched.
 
 ## Done when
 
-- `herdr-app check ~/.config/herdr-app/mods/summit-git` passes.
-- With the panel on the window and a terminal focused in a repository, the header names the branch and the history shows its commits, newest first, with lanes and labels.
-- Editing a file adds "Uncommitted changes (1)" on top within a couple of seconds, without a click.
-- Clicking that row lists the file; clicking the file opens its diff in a Viewer pane to the right. A second file goes to the same Viewer.
-- Commit… on that row opens the dialog; a message and Commit commit for real, and the panel then shows the commit on top with no uncommitted row. An empty message keeps the dialog open with "Message is empty."
-- Right-clicking a commit, a branch label and the uncommitted row each opens its own menu; Create branch… makes a branch that shows as a label.
-- Without summit-viewer, a file click shows "The Viewer isn't installed" and opens nothing.
-- In a folder holding repositories, the panel shows Manygit's list; a row opens its graph and "‹ Manygit" goes back.
-- The package's tests pass: `harness/test summit-git` from the repo root. The unit tests (`tests/git-graph.test.mjs`, `tests/git-panel.test.mjs`) run the real `main.js` on the fake Herdr against real temporary repositories. `tests/live.sh` runs the panel in a private Herdr with summit-viewer: diffs open and are reused, the list follows a new file, Commit… opens its dialog, and a commit empties the list.
+**After installing** (the installing agent or the person):
+
+- `mods/summit-git/` in the Herdr home holds `main.js`, `mod.json`, the other `.js` files and `icons/`.
+- No keys were merged from the package (it has none). A toggle key, if the person wanted one, is in `keys.json`'s `global` section.
+- `herdr-app check <Herdr home>/mods/summit-git` prints `check passed: …` and exits 0.
+- `layout.error` in the Herdr home is absent, or unchanged if it was there before.
+- In the app:
+  - With the panel on the window and a terminal focused in a repository, the header names the branch and the history shows its commits, newest first, with lanes and labels.
+  - Editing a file adds "Uncommitted changes (1)" on top within a couple of seconds, without a click.
+  - Clicking that row lists the file; clicking the file opens its diff in a Viewer pane to the right. A second file goes to the same Viewer.
+  - Commit… on that row opens the dialog; a message and Commit commit for real, and the panel then shows the commit on top with no uncommitted row. An empty message keeps the dialog open with "Message is empty."
+  - Right-clicking a commit, a branch label and the uncommitted row each opens its own menu; Create branch… makes a branch that shows as a label.
+  - Without summit-viewer, a file click shows "The Viewer isn't installed" and opens nothing.
+  - In a folder holding repositories, the panel shows Manygit's list; a row opens its graph and "‹ Manygit" goes back.
+
+**In the repo** (for maintainers, from the clone's root):
+
+- `harness/test summit-git` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first, then the package's `tests/` with the repo's `harness/`:
+  - the unit tests (`tests/git-graph.test.mjs`, `tests/git-panel.test.mjs`) run the real `main.js` on the fake Herdr against real temporary repositories;
+  - `tests/live.sh` runs the panel in a private Herdr with summit-viewer: diffs open and are reused, the list follows a new file, Commit… opens its dialog, and a commit empties the list.

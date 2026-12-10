@@ -6,41 +6,51 @@ A file tree beside your terminals. It shows the folder of the terminal you are w
 
 ## Install
 
-For the installing agent. macOS only.
+For the agent adding this package to the Herdr home (`~/.config/herdr-app`). macOS only.
 
-1. **Copy** the four folders in `summit-files/mods/` to `~/.config/herdr-app/mods/`:
-   - `summit-files`: the panel.
-   - `summit-files-menu` and `summit-files-dialog`: its helper mods (the right-click menu and the name/delete dialog). Never placed on their own.
-   - `summit-file-history`: the history window, opened from the menu.
+It needs:
 
-   If one of these names is already taken, stop and ask. The mods open each other by name, draw icons from `mods/summit-files/…`, and other Summit packages look for `mods/summit-files/mod.json`, so a rename breaks them.
-2. **Keys:** none. The package has no `keys.json`.
-3. **Needs:**
-   - The `summit-viewer` package, to open files. Without it the tree, menu and history all work, but a click on a viewable file shows the notice "The Viewer isn't installed" and opens nothing. Offer to install it too.
-   - `git`, `sh`, `open` and `pbcopy` (all on macOS), and a `trash` command for Move to Trash (`/usr/bin/trash` on recent macOS). Without `trash`, Move to Trash shows "Can't move … to the Trash".
-   - Tell the person before adding: the panel runs programs (`sh`, `git`, `open`, `pbcopy`, `trash`). It changes files in the folder it shows only when they ask it to (paste, move, rename, delete, trash, restore, add to `.gitignore`). It reads and removes request files in `~/.config/herdr-app/data/open/`. It reaches no network.
-4. **Place the panel.** Every mod has `"place": "none"`, so nothing shows up by itself. Check which layout is shown (`herdr-app status`, field `layout`):
+- The `summit-viewer` package, to open files. Without it the tree, menu and history all work, but a click on a viewable file shows the notice "The Viewer isn't installed" and opens nothing. Offer to install it too.
+- `git`, `sh`, `open` and `pbcopy` (all on macOS), and a `trash` command for Move to Trash (`/usr/bin/trash` on recent macOS). Without `trash`, Move to Trash shows "Can't move … to the Trash".
+
+1. **Tell the person first**, before you copy anything:
+   - **Programs:** `sh`, with small scripts that list a folder, copy, move, create, rename and delete, append an ignore line, and claim request files (and `pbcopy` through it, for Copy Path). `git`: `rev-parse`, `status` and `ls-files` for the colours and the ignore actions; `log`, `show`, `diff` and `status` in the History window; `git show` into the file for Restore. `open` and `open -R`, for files that open in their app and Reveal in Finder. `trash`, for Move to Trash. On a space on another machine, the listing and `git` run there.
+   - **Files outside its folder:** it lists and watches the folder it shows. It changes files there only when the person asks it to (new file or folder, paste, move, rename, delete, trash, restore, add to `.gitignore` or `.git/info/exclude`, a drop from Finder). It reads `mods/summit-viewer/mod.json` in the Herdr home, to know whether the Viewer is installed. It creates `data/open/` in the Herdr home and watches it: it takes and removes the `request.json` that summit-viewer's `summit-open` script writes there.
+   - **Network:** none.
+   - **Test hook:** as the panel starts, it reads `data/smoke/summit-files.on` in the Herdr home. Only when that file exists and isn't empty does it take menu actions from `data/open/action.json` and write `data/smoke-state/summit-files.json`. An install never creates that file.
+2. **Copy** the four folders under `mods/` (relative to the package folder) to `mods/` in the Herdr home:
+   - `mods/summit-files/`: the panel.
+   - `mods/summit-files-menu/` and `mods/summit-files-dialog/`: its helper mods (the right-click menu and the name/delete dialog). Never placed on their own.
+   - `mods/summit-file-history/`: the history window, opened from the menu.
+
+   Leave out `gpui-kit.d.ts` and `jsconfig.json`: Herdr writes them itself. Copy nothing else from the package: not `README.md`, `RECIPE.md`, `preview.png` or `tests/`.
+
+   If one of these folders exists already: when it holds the same files as the package's folder of that name (for `summit-files`, a `mod.json` with `cloned_from` `files`, and `icons/`), it is an earlier copy of this package, so ask before replacing it. Anything else: stop and ask. Never rename: the mods open each other by name, draw icons from `mods/summit-files/…`, and other Summit packages look for `mods/summit-files/mod.json`.
+3. **Keys:** none. The package has no `keys.json`. Step 4 may offer a key for showing the panel.
+4. **Place the panel.** Every mod has `"place": "none"`, so nothing shows up by itself. Check which layout is shown (`herdr-app status`, field `layout`), and read its file. Note whether `layout.error` exists in the Herdr home before you edit a layout.
    - **`summit`** (the Summit layout): the panel is already in it. Nothing to do.
-   - **`main`** (Herdr's own, read-only): clone it first with `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`. That switches to the clone. Then do the next step on `layouts/my-layout.json`.
+   - **`main`** (Herdr's own, read-only): clone it first with `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`. Cloning switches the window to the clone, so tell the person first. Then do the next step on `layouts/my-layout.json`.
    - **A clone of `main`**: find the block with id `files` (a child of the stack `panel-body`) and set its content to `{ "mod": "summit-files", "props": { "bare": true } }`. The Files button in the tab bar now opens Summit Files in place of Herdr's own.
-   - **Any other personal layout**: add a block next to the block whose content is `{ "tab": "active" }`, in the same row:
+   - **Any other personal layout**: ask the person which side they want the panel on. Find the block whose content is `{ "tab": "active" }`. Put this block right after it in the same row, for a panel on the right, or right before it, for a panel on the left. Check first that no other node has the id `summit-files`.
 
      ```json
      { "id": "summit-files", "type": "block", "size": { "px": 320 }, "min": 220, "max": 700,
        "content": { "mod": "summit-files" } }
      ```
 
-     `layout.toggle {id: "summit-files"}` shows and hides it. Offer to bind a key to it (`"layout.toggle:summit-files"` in the `global` section of `keys.json`), and ask before taking a key the person already uses.
+     `herdr-app do layout.toggle --id summit-files` shows and hides it. Offer to bind a key to it: `"layout.toggle:summit-files"` in the `global` section of `keys.json`. Ask before taking a key the person already uses.
 
-   After editing a layout, check that `~/.config/herdr-app/layout.error` is absent or unchanged.
-5. **Check** each mod. All four must pass:
+   After editing a layout, `layout.error` must be absent or unchanged.
+5. **Check** each mod, with the Herdr home's path for `<Herdr home>`:
 
    ```sh
-   herdr-app check ~/.config/herdr-app/mods/summit-files
-   herdr-app check ~/.config/herdr-app/mods/summit-files-menu
-   herdr-app check ~/.config/herdr-app/mods/summit-files-dialog
-   herdr-app check ~/.config/herdr-app/mods/summit-file-history
+   herdr-app check <Herdr home>/mods/summit-files
+   herdr-app check <Herdr home>/mods/summit-files-menu
+   herdr-app check <Herdr home>/mods/summit-files-dialog
+   herdr-app check <Herdr home>/mods/summit-file-history
    ```
+
+   Each passes when it prints `check passed: …` and exits 0. WARN lines after it, such as "a reload stranded script tasks that will never settle", are expected: the mod's timers and tasks outlive the one-shot check. The check doesn't lay out the mod. It doesn't check that summit-viewer is present.
 
 ## What you see
 
@@ -179,7 +189,7 @@ For the installing agent. macOS only.
 - If the file is outside the folder, the panel stays quiet. The one exception is the Viewer's Show in Files (not Follow), which gets the warning "Not in this folder" for 4 seconds.
 
 **`summit-open` requests**
-- The Viewer package's `summit-open <file>` script writes `~/.config/herdr-app/data/open/request.json` (`{ "file", "at" }`).
+- The Viewer package's `summit-open <file>` script writes `data/open/request.json` in the Herdr home (`{ "file", "at" }`).
 - A running panel takes it by renaming it, so exactly one copy acts on it, and opens the file as a click on its row would. Requests older than 10 seconds are dropped.
 - If no panel is running, the script opens the file itself after 1.5 seconds.
 
@@ -215,7 +225,7 @@ For the installing agent. macOS only.
   - `summit-file-history.target` (`{file, dir, on, at}`).
   - `summit-viewer.open` (contract key, written: `{tab, file, on, at}`).
 - **Storage:** `localStorage` `showHidden`.
-- **Files outside its folder:** reads `~/.config/herdr-app/mods/summit-viewer/mod.json` to know whether the Viewer is installed. Watches `~/.config/herdr-app/data/open/` and reads, renames and removes `request.json` there.
+- **Files outside its folder:** reads `mods/summit-viewer/mod.json` in the Herdr home to know whether the Viewer is installed. Creates and watches `data/open/` in the Herdr home, and reads, renames and removes `request.json` there.
 
 **`summit-files-menu`** (`main.js`, `mod.json`): the popup.
 - **Props:** `items` (`[label, action, disabled?]` or `"-"`) and `target` (`{panel, abs, path, dir}`).
@@ -265,7 +275,7 @@ For the installing agent. macOS only.
 - **Leftovers a fresh build can skip:**
   - A Windows PowerShell listing path (this package is macOS only).
   - A read-only file preview with a ← back button, from Herdr's shipped mod. Nothing opens it any more.
-- **Test hooks.** Only when `~/.config/herdr-app/data/smoke/summit-files.on` holds something as the panel starts, it also:
+- **Test hooks.** Only when `data/smoke/summit-files.on` in the Herdr home holds something as the panel starts, it also:
   - takes menu actions from `data/open/action.json`;
   - writes what it shows to `data/smoke-state/summit-files.json`.
 
@@ -273,8 +283,13 @@ For the installing agent. macOS only.
 
 ## Done when
 
-- `herdr-app check` passes for `summit-files`, `summit-files-menu`, `summit-files-dialog` and `summit-file-history`.
-- With the panel placed and a terminal in a git repo focused:
+**After installing** (the installing agent or the person):
+
+- `mods/summit-files/`, `mods/summit-files-menu/`, `mods/summit-files-dialog/` and `mods/summit-file-history/` are in the Herdr home, each with its `main.js` and `mod.json`.
+- No keys were merged from the package (it has none). A toggle key, if the person wanted one, is in `keys.json`'s `global` section.
+- `herdr-app check` prints `check passed: …` and exits 0 for all four mods.
+- `layout.error` in the Herdr home is absent, or unchanged if it was there before.
+- In the app, with the panel placed and a terminal in a git repo focused:
   - the panel shows that folder, folders first, with no `.git`;
   - an edited file is yellow with `M`, a new one green with `U`, and their folders take the colour.
 - Switching to another space shows its folder. Switching back shows the first folder with the same subfolders open.
@@ -284,6 +299,8 @@ For the installing agent. macOS only.
 - New File `notes/today.md` makes the folder and the file and opens the folder. Rename and Delete ask first in the dialog, then act.
 - View History on a file with commits shows them newest first, with uncommitted edits on top. Clicking a commit shows its diff. Restore asks, then puts the file back. A folder's history has no Restore.
 - `summit-open <file>` (summit-viewer) opens the file through the panel in the tab's viewer.
-- The package's tests pass:
-  - `harness/test --unit summit-files`: 28 unit tests in `tests/files-tree.test.mjs`, `tests/files-menu.test.mjs` and `tests/file-history.test.mjs`, on real temporary git repos.
-  - `harness/test summit-files`: also runs `tests/live.sh` in a private Herdr. It checks showing the workspace, following spaces, Follow revealing a file three folders deep, `summit-open` going through Files, and copy, cut and paste.
+
+**In the repo** (for maintainers, from the clone's root):
+
+- `harness/test --unit summit-files` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first, then 28 unit tests in `tests/files-tree.test.mjs`, `tests/files-menu.test.mjs` and `tests/file-history.test.mjs` with the repo's `harness/`, on real temporary git repos.
+- `harness/test summit-files` passes. It also runs `tests/live.sh` in a private Herdr. It checks showing the workspace, following spaces, Follow revealing a file three folders deep, `summit-open` going through Files, and copy, cut and paste.

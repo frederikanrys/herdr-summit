@@ -6,11 +6,25 @@ Press ⌘⇧F and a dialog opens over the window. It searches the files of the r
 
 ## Install
 
-- Copy `mods/summit-find-in-files/` (`main.js`, `mod.json`, `search.js`) to `~/.config/herdr-app/mods/summit-find-in-files/`.
-- Merge `keys.json` into the person's `keys.json`. It binds ⌘⇧F (`cmd-shift-f`) to `mod.open:summit-find-in-files` in `global`, and again in `mod:summit-viewer` so the key also works while the Viewer has the keyboard. Ask before replacing a ⌘⇧F they already use.
-- It needs the `summit-viewer` package to open matches. Without it, searching works but Enter only shows a notice. It needs `git` on the PATH for repos, and `sh` and `grep` (both part of macOS).
-- macOS only.
-- Check it: `herdr-app check ~/.config/herdr-app/mods/summit-find-in-files`. Then press ⌘⇧F with a terminal focused in a repo.
+For the agent adding this package to the Herdr home (`~/.config/herdr-app`). macOS only.
+
+It needs the `summit-viewer` package to open matches. Without it, searching works but Enter only shows a notice. It needs `git` on the PATH for repos, and `sh` and `grep` (both part of macOS).
+
+1. **Tell the person first**, before you copy anything:
+   - **Programs:** `git rev-parse --show-toplevel`, to find the repo. `sh -c <script>` for each search: it runs `git grep` in a repo, else `grep -r`, through `head`. `sh -c 'printf %s "$HOME"'`, to show the home folder as `~`. For a space on another machine, these run there.
+   - **Files outside its folder:** it reads the files it searches and previews. It reads `mods/summit-viewer/mod.json` in the Herdr home, to know whether the Viewer is installed. It draws two icons from Herdr's shipped `workspace-chrome` mod. It writes no files.
+   - **Network:** none.
+   - **Test hook:** each time the dialog opens, it reads `data/smoke/summit-find-in-files.on` in the Herdr home. Only when that file exists and isn't empty does it read and delete (`rm -f`) `data/smoke/summit-find-in-files.json`, and write `data/smoke-state/summit-find-in-files.json` through `sh`. An install never creates that file.
+2. **Copy** `mods/summit-find-in-files/` (relative to the package folder: `main.js`, `mod.json`, `search.js`) to `mods/summit-find-in-files/` in the Herdr home.
+   - Leave out `gpui-kit.d.ts` and `jsconfig.json`: Herdr writes them itself.
+   - Copy nothing else from the package: not `README.md`, `RECIPE.md`, `preview.png`, `tests/` or `keys.json` (step 3 merges it).
+   - If `mods/summit-find-in-files/` exists already: when its `mod.json` has `"title": "Find in Files"`, it is an earlier copy of this package, so ask before replacing it. Anything else: stop and ask. Never rename the folder: the keys and the palette entry open `summit-find-in-files`.
+3. **Keys.** Merge the package's `keys.json` into `keys.json` in the Herdr home. It binds ⌘⇧F (`cmd-shift-f`) to `mod.open:summit-find-in-files` in the section `global`, and again in `mod:summit-viewer` so the key also works while the Viewer has the keyboard.
+   - Add each section that is missing, then each key. Never replace a whole section.
+   - If `cmd-shift-f` is already bound in the same section, ask before replacing it. On "no", skip that key and tell the person the other way in: Find in Files is in the command palette, as "Find in Files".
+   - The key in `mod:summit-viewer` is harmless when the Viewer isn't installed.
+4. **Place:** nothing to place. The mod opens as a dialog, by key or from the command palette.
+5. **Check:** `herdr-app check <Herdr home>/mods/summit-find-in-files`, with the Herdr home's path for `<Herdr home>`. It passes when it prints `check passed: …` and exits 0. WARN lines after it, such as "a reload stranded script tasks that will never settle", are expected: the mod's timers and tasks outlive the one-shot check. The check doesn't lay out the dialog, run a search or check that summit-viewer and Herdr's shipped `workspace-chrome` (always there in a real Herdr) are present. Then press ⌘⇧F with a terminal focused in a repo.
 
 ## What you see
 
@@ -42,7 +56,7 @@ A dialog, 900 × 660 px, in Herdr's dialog frame on the theme's `popover` color.
 ## Built from
 
 - **One mod**, `mods/summit-find-in-files/`:
-  - `mod.json`: `{ "place": "none", "title": "Find in Files", "overlay": { "kind": "dialog", "width": 900, "height": 660 } }`. It is never docked; ⌘⇧F opens it with `mod.open`.
+  - `mod.json`: `{ "place": "none", "title": "Find in Files", "overlay": { "kind": "dialog", "width": 900, "height": 660 }, "palette": [{ "title": "Find in Files", "command": "mod.open", "args": { "name": "summit-find-in-files" }, "words": "search grep text" }] }`. It is never docked; ⌘⇧F opens it with `mod.open`. The `palette` entry puts "Find in Files" in Herdr's command palette.
   - `search.js`: the search as an `sh` script, and the text logic, with no Herdr imports so the unit tests run it with node. `searchScript(limit)`, `parseResults(stdout)` (git's `path:line:column:text` or grep's `./path:line:text`, with the `./` dropped), `spans(text, query, matchCase)` (where the text occurs in a line, at most 50 per line).
   - `main.js`: the dialog view.
 - **The search** runs as `sh -c <script> find <root> <text> <case 1|0> <hidden 1|0>` through `exec(..., { on: machine, timeout: 30000 })`. The script `cd`s into the root, prints `GIT` or `GREP` first, then the matches, through `head -n 2001` (one more than the 2000 it keeps, to know there are more):
@@ -71,22 +85,30 @@ A dialog, 900 × 660 px, in Herdr's dialog frame on the theme's `popover` color.
 
 ## Done when
 
-Run `harness/test summit-find-in-files` (unit tests with the fake Herdr in `harness/fake`, then the live tests).
+**After installing** (the installing agent or the person):
 
-- `tests/find-in-files.test.mjs`:
-  - git grep output parses to path, line and text, even with colons in the text;
-  - plain grep output parses without the leading `./`;
-  - matches are marked with and without case;
-  - the real search script leaves hidden files out unless asked, with git grep and with grep.
-- `tests/find-in-files-view.test.mjs` (real `sh`, `git` and `grep` on a temporary folder):
-  - in a repo, "needle" counts "3 matches in 2 files", and `.vault/` is left out;
-  - outside a repo, the folder is searched too;
-  - Cc narrows "Needle" from 3 matches to 1;
-  - "Include hidden files" finds the match in `.vault/secret.md`;
-  - the preview shows the selected match's file around its line;
-  - Enter splits a Viewer to the right at the match's line, with the search as `find`, and the dialog closes;
-  - a Viewer already in the tab gets `summit-viewer.open` and the focus, and no new pane opens;
-  - without the Viewer, Enter shows "The Viewer isn't installed" and runs nothing;
-  - the last search and Cc come back the next time the dialog opens.
-- `tests/live.sh`, in a private Herdr with Find in Files and the Viewer installed: searches in a repo (hidden files off and on, match case) and in a plain folder find and draw the right number of rows without errors; the dialog closes; Enter on a match closes it and a Viewer pane opens beside the terminal with the focus.
-- `herdr-app check ~/.config/herdr-app/mods/summit-find-in-files` passes.
+- `mods/summit-find-in-files/` in the Herdr home holds `main.js`, `mod.json` and `search.js`.
+- `keys.json` in the Herdr home binds `cmd-shift-f` to `mod.open:summit-find-in-files` in `global` and in `mod:summit-viewer`, except keys the person declined. Their other keys are still there.
+- `herdr-app check <Herdr home>/mods/summit-find-in-files` prints `check passed: …` and exits 0.
+- No layout was edited, so `layout.error` is as it was.
+- In the app: ⌘⇧F (or Find in Files in the command palette), with a terminal focused in a repo, opens the dialog; typing a word lists matching lines with a count; Enter opens the selected match in a Viewer at that line; Esc closes the dialog.
+
+**In the repo** (for maintainers, from the clone's root):
+
+- `harness/test summit-find-in-files` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first, then the package's `tests/` with the repo's `harness/` (unit tests with the fake Herdr in `harness/fake`, then the live tests):
+  - `tests/find-in-files.test.mjs`:
+    - git grep output parses to path, line and text, even with colons in the text;
+    - plain grep output parses without the leading `./`;
+    - matches are marked with and without case;
+    - the real search script leaves hidden files out unless asked, with git grep and with grep.
+  - `tests/find-in-files-view.test.mjs` (real `sh`, `git` and `grep` on a temporary folder):
+    - in a repo, "needle" counts "3 matches in 2 files", and `.vault/` is left out;
+    - outside a repo, the folder is searched too;
+    - Cc narrows "Needle" from 3 matches to 1;
+    - "Include hidden files" finds the match in `.vault/secret.md`;
+    - the preview shows the selected match's file around its line;
+    - Enter splits a Viewer to the right at the match's line, with the search as `find`, and the dialog closes;
+    - a Viewer already in the tab gets `summit-viewer.open` and the focus, and no new pane opens;
+    - without the Viewer, Enter shows "The Viewer isn't installed" and runs nothing;
+    - the last search and Cc come back the next time the dialog opens.
+  - `tests/live.sh`, in a private Herdr with Find in Files and the Viewer installed: searches in a repo (hidden files off and on, match case) and in a plain folder find and draw the right number of rows without errors; the dialog closes; Enter on a match closes it and a Viewer pane opens beside the terminal with the focus.

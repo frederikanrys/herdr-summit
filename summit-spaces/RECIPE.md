@@ -6,15 +6,40 @@ A Spaces list for the sidebar. Each space shows its sessions under it on tree li
 
 ## Install
 
-1. Copy `summit-spaces/mods/summit-spaces/` and `summit-spaces/mods/summit-spaces-menu/` to `~/.config/herdr-app/mods/`. There is no `keys.json`.
-2. Neither mod docks by itself (`"place": "none"`). Put `summit-spaces` in place of the Spaces list:
-   - On a personal layout, set the Spaces block's content to `{ "mod": "summit-spaces" }` (no props).
-   - On Herdr's `main`, clone it first: `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`. In `layouts/my-layout.json`, the block with `"id": "spaces"` has `"content": { "mod": "sheet-side", "props": { "part": "spaces" } }`; make it `"content": { "mod": "summit-spaces" }`.
+For the agent adding this package to the Herdr home (`~/.config/herdr-app`).
+
+It needs Herdr's shipped `workspace-chrome` and `pane` mods (it draws their icons) and opens Herdr's `worktree` and `machine-add` dialogs. `git` on the PATH gives the branch tail and the worktree items; without it, both are simply absent.
+
+1. **Tell the person first**, before you copy anything:
+   - **Programs:**
+     - `git`, in each space's folder, on that space's machine: `git rev-parse --path-format=absolute --show-toplevel`, `git rev-parse --path-format=absolute --git-common-dir`, `git symbolic-ref -q HEAD` and `git rev-list --left-right --count HEAD...@{upstream}`. These only read.
+     - The space menu, when it opens: `git rev-parse --show-toplevel` and `git rev-parse --path-format=absolute --git-common-dir`.
+     - `hc machine ls --json` every 15 s. `hc machine rm` and `hc machine add` only when the person clicks Connect on a rebuilt machine.
+   - **Files outside its folder:** it watches local repositories' git folders for changes. It draws icons from Herdr's shipped `workspace-chrome` and `pane` mods. It writes no files.
+   - **Network:** it makes no requests itself. Connect pairs a rebuilt machine again through `hc`, as Herdr's own list does.
+   - **Test hook:** as the list starts, it reads `data/smoke/summit-spaces.on` in the Herdr home. Only when that file exists and isn't empty does it run `sh` to take requests from `data/smoke/summit-spaces.json`, watch `data/smoke/` and write `data/smoke-state/summit-spaces.json`. An install never creates that file.
+2. **Copy** `mods/summit-spaces/` and `mods/summit-spaces-menu/` (relative to the package folder) to `mods/` in the Herdr home.
+   - Leave out `gpui-kit.d.ts` and `jsconfig.json`: Herdr writes them itself.
+   - Copy nothing else from the package: not `README.md`, `RECIPE.md`, `preview.png` or `tests/`.
+   - If either folder exists already: when `mods/summit-spaces/mod.json` has `"title": "Spaces"` and `cloned_from` `spaces`, and `mods/summit-spaces-menu/` holds `groups.js`, it is an earlier copy of this package, so ask before replacing it. Anything else: stop and ask. Never rename the folders: Spaces opens its menu as `summit-spaces-menu`.
+3. **Keys:** none. The package has no `keys.json`.
+4. **Place.** Neither mod docks by itself (`"place": "none"`). `summit-spaces` takes the place of the Spaces list. `summit-spaces-menu` is never placed: Spaces opens it. Read the shown layout's file first. Note whether `layout.error` exists in the Herdr home before you edit a layout.
+   - **The Summit layout:** nothing to place. Its `spaces` block holds `summit-spaces`.
+   - **Herdr's `main`:** it is read-only. Clone it with `herdr-app do layout.clone '{"name":"main","as":"my-layout"}'`. Cloning switches the window to the clone, so tell the person first. Then edit the clone as below.
+   - **A personal layout:** find the Spaces block: a block whose content is `{ "mod": "spaces" }`, or `{ "mod": "sheet-side", "props": { "part": "spaces" } }` (as in a clone of `main`, where its id is `spaces`). Set its content to `{ "mod": "summit-spaces" }`, with no props.
+   - **No Spaces block:** add `{ "id": "summit-spaces", "type": "block", "content": { "mod": "summit-spaces" } }` to the sidebar column, or ask the person where it goes. Check that no other node has that id first.
    - Keep the sidebar column's id `sidebar`: the list draws a narrow rail when that node is under 160 px wide.
-   - `summit-spaces-menu` is never placed. Spaces opens it.
-3. It needs Herdr's shipped `workspace-chrome` and `pane` mods (it draws their icons) and opens Herdr's `worktree` and `machine-add` dialogs. `git` on the PATH gives the branch tail and the worktree items; without it, both are simply absent.
-4. Tell the person before adding: it runs programs (`git` in each space's folder, on that space's machine; `hc machine ls` every 15 s; `hc machine rm` and `hc machine add` only when they click Connect on a rebuilt machine), and it watches local repos' git folders for changes. It does not use the network.
-5. Run `herdr-app check ~/.config/herdr-app/mods/summit-spaces` and `herdr-app check ~/.config/herdr-app/mods/summit-spaces-menu`. Both must pass. Then `herdr-app do layout.switch --name my-layout`.
+   - After editing a layout, `layout.error` must be absent or unchanged.
+5. **Check** both mods, with the Herdr home's path for `<Herdr home>`:
+
+   ```sh
+   herdr-app check <Herdr home>/mods/summit-spaces
+   herdr-app check <Herdr home>/mods/summit-spaces-menu
+   ```
+
+   Each passes when it prints `check passed: …` and exits 0. WARN lines after it are expected: "mod called hc" (`init` asks for the machines) and "a reload stranded script tasks that will never settle" (the mod's timers outlive the one-shot check). The check doesn't lay out the mod. It doesn't check that Herdr's shipped mods (`workspace-chrome`, `pane`; always there in a real Herdr) are present.
+
+   If you made a clone of `main`, it is shown already. Otherwise, to show the edited layout, run `herdr-app do layout.switch --name <layout>` with the person's own layout name.
 
 ## What you see
 
@@ -73,8 +98,8 @@ How sessions are named: a tab someone named, holding one agent, keeps its name u
   - `summit-spaces.groups.pending`: `{ group, known: [space ids], at }`, left by New space here for Spaces to file the next new space.
   - `space.colors`: Herdr's key, shared with its own sidebar and picker. Spaces gives each new space (not `~`) the least-used of the six colors and drops colors of spaces that are gone.
 - **`localStorage`** (per mod): `sessions.folded`, `groups.folded`, `machines.folded`, `machines.reconnecting`.
-- **Programs**: `git rev-parse --show-toplevel`, `git rev-parse --git-common-dir`, `git symbolic-ref -q HEAD`, `git rev-list --left-right --count HEAD...@{upstream}` (at most 6 places at once, two runs each); `hc machine ls --json`, `hc machine rm`, `hc machine add`. The menu runs the two `rev-parse` reads once when it opens.
-- **Files outside its folder**: `watchFolder` on local repos' git folders. With the test hook on, it reads `data/smoke/summit-spaces.json` and writes `data/smoke-state/summit-spaces.json` under `~/.config/herdr-app`.
+- **Programs**: `git rev-parse --path-format=absolute --show-toplevel`, `git rev-parse --path-format=absolute --git-common-dir`, `git symbolic-ref -q HEAD`, `git rev-list --left-right --count HEAD...@{upstream}` (at most 6 places at once, two runs each); `hc machine ls --json`, `hc machine rm`, `hc machine add`. The menu runs `git rev-parse --show-toplevel` and `git rev-parse --path-format=absolute --git-common-dir` once when it opens. `sh` runs only for the test hook.
+- **Files outside its folder**: `watchFolder` on local repos' git folders. With the test hook on, it reads `data/smoke/summit-spaces.json` and writes `data/smoke-state/summit-spaces.json` in the Herdr home.
 - **Art**: `icons/folder.svg` and `icons/folder-open.svg` are Lucide's folder icons (ISC licence), the same files as Summit Files' copies. Every other icon is Herdr's: `mods/workspace-chrome/` (chevrons, plus, folder-plus, square-pen, git-branch, folder, minus, x, terminal, spinner, branch, monitor, server) and `mods/pane/close.svg`. Program icons come from each pane's `program`.
 
 ## Watch out
@@ -95,12 +120,25 @@ How sessions are named: a tab someone named, holding one agent, keeps its name u
 
 ## Done when
 
-- Both `herdr-app check` runs pass.
-- With the layout shown, each space lists its tabs and agents under it; an agent in an unnamed tab shows its own title, not its program's name.
-- Clicking the shown space folds its sessions; clicking again opens them. Clicking another space shows it with its sessions open.
-- The header's folder button asks a name and makes a group; dragging a space onto its header puts it there; `herdr-app ls` then lists the groups' spaces before the others, in the list's order.
-- Closing a group hides its spaces; showing one of them (`herdr-app do space.select --id <id>`) opens it again. A closed group shows "!" when one of its spaces is blocked.
-- A space's right-click menu lists "Move to <group>" for each other group and "Remove from <group>" for its own; a group's menu moves it up and down and deletes it, leaving its spaces in no group.
-- New space here makes a space that lands in that group.
-- Hovering a working agent's row and clicking close twice closes it; once shows "Close?".
-- `harness/test summit-spaces` passes: `tests/spaces.test.mjs` (session naming, the lit row, the group functions, the two `groups.js` copies), `tests/spaces-view.test.mjs` (the list, folding, groups, drags, menus opened, Herdr's order, New space here), `tests/spaces-menu.test.mjs` (both menus and the name dialog) and `tests/live.sh` (groups made, renamed, filled, reordered, closed and deleted in a private Herdr, with Herdr's order following).
+**After installing** (the installing agent or the person):
+
+- `mods/summit-spaces/` (`main.js`, `sessions.js`, `model.js`, `groups.js`, `icons/`, `mod.json`) and `mods/summit-spaces-menu/` (`main.js`, `groups.js`, `mod.json`) are in the Herdr home.
+- No keys were merged: the package has none.
+- Both `herdr-app check` runs print `check passed: …` and exit 0.
+- `layout.error` in the Herdr home is absent, or unchanged if it was there before.
+- In the app, with the layout shown:
+  - Each space lists its tabs and agents under it; an agent in an unnamed tab shows its own title, not its program's name.
+  - Clicking the shown space folds its sessions; clicking again opens them. Clicking another space shows it with its sessions open.
+  - The header's folder button asks a name and makes a group; dragging a space onto its header puts it there; `herdr-app ls` then lists the groups' spaces before the others, in the list's order.
+  - Closing a group hides its spaces; showing one of them (`herdr-app do space.select --id <id>`) opens it again. A closed group shows "!" when one of its spaces is blocked.
+  - A space's right-click menu lists "Move to <group>" for each other group and "Remove from <group>" for its own; a group's menu moves it up and down and deletes it, leaving its spaces in no group.
+  - New space here makes a space that lands in that group.
+  - Hovering a working agent's row and clicking close twice closes it; once shows "Close?".
+
+**In the repo** (for maintainers, from the clone's root):
+
+- `harness/test summit-spaces` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first (it also checks that the group folder icons equal Summit Files' copies), then the package's `tests/` with the repo's `harness/`:
+  - `tests/spaces.test.mjs`: session naming, the lit row, the group functions, the two `groups.js` copies;
+  - `tests/spaces-view.test.mjs`: the list, folding, groups, drags, menus opened, Herdr's order, New space here;
+  - `tests/spaces-menu.test.mjs`: both menus and the name dialog;
+  - `tests/live.sh`: groups made, renamed, filled, reordered, closed and deleted in a private Herdr, with Herdr's order following.

@@ -6,16 +6,29 @@ Press Shift twice (or ⌘⇧O) and a dialog opens over the window with a search 
 
 ## Install
 
-For the agent adding this package to a Herdr home (`~/.config/herdr-app`):
+For the agent adding this package to the Herdr home (`~/.config/herdr-app`).
 
-1. Tell the person first: the mod runs programs (`git`, `python3`, `open`, `rm`, `sh`), writes a file list to the system's temp folder, and reads files outside its own folder (the repo's file list, `mods/summit-viewer/mod.json`, `data/smoke/`). It does not reach the network.
-2. Copy `mods/summit-go-to-file/` to `~/.config/herdr-app/mods/summit-go-to-file/`. Leave out `RECIPE.md`, `preview.png` and `tests/`.
-3. Merge `keys.json` into the person's `keys.json`: `"shift shift"` (Shift twice) and `"cmd-shift-o"` both run `mod.open:summit-go-to-file`, in the `global` section and in the `mod:summit-viewer` section (so the keys also work while the Viewer has the keyboard). Ask before replacing a key they already use; ⌘⇧O is a common one.
-4. It needs:
-   - the `summit-viewer` package (same repo) to open files. Without it, Enter shows a notice and opens nothing, except the files that open in their macOS app.
-   - `python3`. macOS has it with Apple's Command Line Tools; if `python3` is missing, run `xcode-select --install`.
-   - `git` for repos (also from the Command Line Tools). Without a repo it lists the folder instead.
-5. Run `herdr-app check ~/.config/herdr-app/mods/summit-go-to-file` and see it pass. Then press Shift twice in the app.
+It needs:
+
+- the `summit-viewer` package (same repo) to open files. Without it, Enter shows a notice and opens nothing, except the files that open in their macOS app.
+- `python3`. macOS has it with Apple's Command Line Tools; if `python3` is missing, run `xcode-select --install`.
+- `git` for repos (also from the Command Line Tools). Without a repo it lists the folder instead.
+
+1. **Tell the person first**, before you copy anything:
+   - **Programs:** `git rev-parse --show-toplevel`; `python3 -I -c <match.py>`, which lists the repo with `git ls-files` (or walks the folder outside a repo) and ranks the matches; `open`, for the files that open in their macOS app. For a space on another machine, `git` and `python3` run there.
+   - **Files outside its folder:** it reads the repo's file list (or the folder's tree). It reads `mods/summit-viewer/mod.json` in the Herdr home, to know whether the Viewer is installed. It writes the file list to `herdr-go-to-file-<hash>.list` in the system's temp folder, on the machine it lists. That file is overwritten on the next opening and never removed.
+   - **Network:** none.
+   - **Test hook:** each time the dialog opens, it reads `data/smoke/summit-go-to-file.on` in the Herdr home. Only when that file exists and isn't empty does it read and delete (`rm -f`) `data/smoke/summit-go-to-file.json`, and write `data/smoke-state/summit-go-to-file.json` through `sh`. An install never creates that file.
+2. **Copy** `mods/summit-go-to-file/` (relative to the package folder) to `mods/summit-go-to-file/` in the Herdr home.
+   - Leave out `gpui-kit.d.ts` and `jsconfig.json`: Herdr writes them itself.
+   - Copy nothing else from the package: not `README.md`, `RECIPE.md`, `preview.png`, `tests/` or `keys.json` (step 3 merges it).
+   - If `mods/summit-go-to-file/` exists already: when its `mod.json` has `"title": "Go to File"`, it is an earlier copy of this package, so ask before replacing it. Anything else: stop and ask. Never rename the folder: the keys open `summit-go-to-file`, and the dialog reads its own `mods/summit-go-to-file/match.py`.
+3. **Keys.** Merge the package's `keys.json` into `keys.json` in the Herdr home. It binds `"shift shift"` (Shift twice) and `"cmd-shift-o"` to `mod.open:summit-go-to-file`, in the section `global` and again in `mod:summit-viewer` (so the keys also work while the Viewer has the keyboard).
+   - Add each section that is missing, then each key. Never replace a whole section.
+   - If a key is already bound in the same section, ask before replacing it. ⌘⇧O is a common one. On "no", skip that key and tell the person the other way in: Go to File is in the command palette, as "Go to File".
+   - The keys in `mod:summit-viewer` are harmless when the Viewer isn't installed.
+4. **Place:** nothing to place. The mod opens as a dialog, by key or from the command palette.
+5. **Check:** `herdr-app check <Herdr home>/mods/summit-go-to-file`, with the Herdr home's path for `<Herdr home>`. It passes when it prints `check passed: …` and exits 0. WARN lines after it, such as "a reload stranded script tasks that will never settle", are expected: the mod's timers and tasks outlive the one-shot check. The check doesn't lay out the dialog, run a search or check that summit-viewer is present. Then press Shift twice in the app.
 
 ## What you see
 
@@ -76,7 +89,7 @@ A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at 
 
 **Files.** `mods/summit-go-to-file/`:
 
-- `mod.json`: `{ "place": "none", "title": "Go to File", "overlay": { "kind": "dialog", "width": 760, "height": 560 } }`. It is never docked; `mod.open` shows it as a dialog.
+- `mod.json`: `{ "place": "none", "title": "Go to File", "overlay": { "kind": "dialog", "width": 760, "height": 560 }, "palette": [{ "title": "Go to File", "command": "mod.open", "args": { "name": "summit-go-to-file" }, "words": "open file search name" }] }`. It is never docked; `mod.open` shows it as a dialog. The `palette` entry puts "Go to File" in Herdr's command palette.
 - `main.js`: the dialog, a `View` with an `InputState`/`Input` field and a `ScrollHandle` on the list (both released in `close()`).
 - `match.py`: the listing and the matching.
 - `icons/*.svg`: the file icons.
@@ -123,9 +136,17 @@ A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at 
 
 ## Done when
 
-- `herdr-app check ~/.config/herdr-app/mods/summit-go-to-file` passes.
-- `harness/test summit-go-to-file` passes, with the repo-wide `harness/tests/shared-copies.test.mjs` first:
+**After installing** (the installing agent or the person):
+
+- `mods/summit-go-to-file/` in the Herdr home holds `main.js`, `match.py`, `mod.json` and `icons/`.
+- `keys.json` in the Herdr home binds `"shift shift"` and `"cmd-shift-o"` to `mod.open:summit-go-to-file` in `global` and in `mod:summit-viewer`, except keys the person declined. Their other keys are still there.
+- `herdr-app check <Herdr home>/mods/summit-go-to-file` prints `check passed: …` and exits 0.
+- No layout was edited, so `layout.error` is as it was.
+- In the app: Shift twice (or Go to File in the command palette) opens the dialog with the repo's file count; typing shows highlighted matches; Esc closes it; Enter on a Markdown file opens it in a Viewer to the right.
+
+**In the repo** (for maintainers, from the clone's root):
+
+- `harness/test summit-go-to-file` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first, then the package's `tests/` with the repo's `harness/`:
   - `tests/go-to-file.test.mjs` (matching): a name that starts with the text comes first (`readme`); `gtfm` finds `tests/go-to-file.test.mjs`, then `mods/go-to-file/main.js` and `mod.json`; `ccc` and `cct` match by word starts and camelCase; `tettt` finds nothing and `sess` only `sessions.js`; the match range `[3, 7]` for `sion` in `sessions.js`; 25,000 paths answer in under 3 s with 60 rows; the order for `tes`; hidden files left out, found with hidden on, and kept in the recent list.
   - `tests/go-to-file-view.test.mjs` (the dialog on a real repo): it counts 4 files with a hidden one left out; `ccc` finds the component; Include hidden files finds `.vault/secret-notes.md`; Enter splits a Viewer to the right with `{ file, on: null, tab }` and closes; a Viewer already in the tab gets the file through `summit-viewer.open` and the focus; without the Viewer, a notice and nothing run; a PDF opens with `open`, Viewer or not; an opened file shows under "Recently opened" next time; without python3 the list says to run `xcode-select --install`.
   - `tests/live.sh` (a private Herdr with this package and the Viewer): `ccc` finds and draws 1; the dialog has no errors and closes; `deep` finds 1; `secret` finds 0, then 1 with hidden files; opening `deep` closes the dialog and focuses a new Viewer pane beside the terminal.
-- In the app: Shift twice opens the dialog with the repo's file count; typing shows highlighted matches; Esc closes it; Enter on a Markdown file opens it in a Viewer to the right.
