@@ -2,6 +2,8 @@
 
 An IntelliJ-style workspace for [Herdr](https://herdr.dev): a Files panel and a viewer beside the terminals, Go to File (Shift twice), Find in Files (⌘⇧F), spaces with their sessions and groups, and a Git panel. One layout, and each feature also installable on its own layout.
 
+**New here?** Read [Getting started](summit/README.md): what you need, how to install, a tour of the window, and how to report a problem.
+
 ## Install
 
 The whole window: ask your Herdr agent
