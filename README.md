@@ -8,7 +8,7 @@ An IntelliJ-style workspace for [Herdr](https://herdr.dev): a Files panel and a 
 
 ## Install
 
-You need a Mac with Apple Silicon, [Herdr](https://herdr.dev) 0.1.20 or later, and `git` and `python3` (Apple's Command Line Tools: `xcode-select --install`). While this repository is private, accept your invitation to it, and make sure your agent can read it: be signed in with `gh auth login`, or clone the repository and give the agent the folder instead of the link.
+You need a Mac with Apple Silicon, [Herdr](https://herdr.dev) 0.1.20 or later, and `git` and `python3` (Apple's Command Line Tools: `xcode-select --install`).
 
 The whole window: ask your Herdr agent
 

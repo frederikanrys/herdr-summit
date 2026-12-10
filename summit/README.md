@@ -15,9 +15,6 @@ Shift twice finds a file by name, and ⌘⇧F finds text in your files.
 - **A Mac with Apple Silicon.** Summit is macOS only.
 - **Herdr 0.1.20 or later**, from [herdr.dev](https://herdr.dev), with an agent you can run in it (you'll ask it to install Summit).
 - **`git` and `python3`.** Both come with Apple's Command Line Tools. If `git --version` offers to install them, say yes, or run `xcode-select --install`.
-- **While the repository is private:**
-  - Accept the invitation to `frederikanrys/herdr-summit` that you got by email or on GitHub.
-  - Your agent must be able to read the repository. Either be signed in to GitHub on your Mac (`gh auth login`), or clone it yourself: `git clone https://github.com/frederikanrys/herdr-summit`.
 
 ## Install
 
@@ -25,7 +22,7 @@ Open a terminal in Herdr, start your agent and ask:
 
 > Add the Herdr layout at https://github.com/frederikanrys/herdr-summit/tree/main/summit
 
-If you cloned the repository, give the folder instead: "Add the Herdr layout in ~/herdr-summit/summit".
+Or clone it first (`git clone https://github.com/frederikanrys/herdr-summit ~/herdr-summit`) and give the folder: "Add the Herdr layout in ~/herdr-summit/summit".
 
 The agent then:
 - tells you what the mods run on your Mac, before it copies anything (also in [SECURITY.md](../SECURITY.md));
