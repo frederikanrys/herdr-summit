@@ -25,7 +25,29 @@ test("Follow asks Files to reveal the file", async () => {
 - **Elements record** their id, text, children and handlers (`fake/gpui-kit.mjs`): `find(tree, id)` finds one, `textOf(el)` reads its text. Styling calls are recorded too, in `nodeOf(el).calls`, but tests should check what a person sees (text, which buttons exist, what a click does), not styles.
 - **Not faked:** layout and drawing (sizes, scrolling, the editor's own behaviour). Those belong in the live tests.
 
+## `live/`: a private Herdr, for live tests
+
+A package's `tests/live.sh` (bash) sources `harness/live/lib.sh` and runs its scenarios in a second Herdr that has its own home, core session and XDG folders, so yours is never touched, and can run while you work. Everything is removed when the script ends.
+
+```bash
+ART=${ART:-${TMPDIR:-/tmp}/summit-live/summit-viewer}      # where screenshots go
+. "$(dirname "$0")/../../harness/live/lib.sh"
+LIVE_SHARED='"summit-viewer.follow": true' start_herdr summit-viewer   # packages to install; seeded shared state
+fx=$(workspace "README.md=# Workspace\n")                 # a committed git repo with these files
+open_space "$fx"                                           # a space on it, focused: SPACE, TAB, TERM_PANE
+herdr-app do pane.split --pane "$TERM_PANE" --direction right --mod summit-viewer --props '{"file": "…"}'
+noerr "the file opens" opened                              # no new errors in the app; screenshot opened.png
+expect "Follow reveals it" reveal 'd.get("file","")' "$fx/README.md"   # a mod's data/smoke-state/reveal.json
+finish
+```
+
+- Every `herdr-app` and `hc` call in the script goes to the private Herdr (the library exports its `HERDR_APP_HOME` and `HC_SESSION`).
+- It starts in the background. If its window doesn't answer within 15 s it's started again in the foreground (it comes to the front once); `LIVE_FOREGROUND=1` does that from the start.
+- Paths stay short (`/tmp/sl.XXXX`): the core's socket lives under the private state folder, and macOS allows 103 bytes for a socket path.
+- Since herdr-core 0.1.23 a new space may not get the focus: `open_space` selects it and waits.
+- What a script can't do: type, hover, drag or select. Check behaviour through `herdr-app do`, state files and screenshots.
+
 ## `sync` and `test`
 
 - `harness/sync` copies every package into a Herdr home (`HERDR_APP_HOME`, default `~/.config/herdr-app`).
-- `harness/test [package…|--changed]` runs packages' tests.
+- `harness/test [--unit] [package…|--changed]` runs packages' unit tests and, without `--unit`, their live tests; the pre-push hook runs `--unit --changed`.

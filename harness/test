@@ -4,12 +4,15 @@
 #   harness/test --changed                          the packages a change touched (vs the upstream branch,
 #                                                   plus uncommitted work); all of them when unsure
 #   harness/test                                    every package
-# Today: each package's unit tests (<package>/tests/*.test.mjs, node --test). The live tests in a private
-# Herdr come with the testing harness (see the map's "Testing strategy per mod").
+#   --unit                                          only the unit tests (the pre-push hook)
+# A package's unit tests are <package>/tests/*.test.mjs (node --test, with harness/fake); its live tests
+# are <package>/tests/live.sh, run in a private Herdr (harness/live) that leaves yours alone.
 set -eu
 repo=$(cd "$(dirname "$0")/.." && pwd)
 cd "$repo"
 all() { for d in */; do [ -d "$d/mods" ] || [ -d "$d/layouts" ] && printf '%s\n' "${d%/}"; done; }
+unit_only=""
+[ "${1:-}" = "--unit" ] && { unit_only=1; shift; }
 if [ "${1:-}" = "--changed" ]; then
   base=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
   if [ -z "$base" ]; then pkgs=$(all); else
@@ -24,6 +27,7 @@ status=0
 for p in $pkgs; do
   [ -d "$p" ] || { echo "test: no package $p" >&2; status=1; continue; }
   set -- "$p"/tests/*.test.mjs
-  if [ -e "$1" ]; then echo "== $p"; node --test "$@" || status=1; else echo "== $p: no unit tests yet"; fi
+  if [ -e "$1" ]; then echo "== $p"; node --test --test-timeout=30000 "$@" || status=1; else echo "== $p: no unit tests yet"; fi
+  if [ -z "$unit_only" ] && [ -x "$p/tests/live.sh" ]; then echo "== $p (live)"; "$p/tests/live.sh" || status=1; fi
 done
 exit $status

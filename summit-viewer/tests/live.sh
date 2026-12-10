@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# summit-viewer's live tests, in a private Herdr (harness/live): code, markdown and a diff with
+# find, and Follow asking Files to reveal what's opened.
+ART=${ART:-${TMPDIR:-/tmp}/summit-live/summit-viewer}
+. "$(dirname "$0")/../../harness/live/lib.sh"
+
+LIVE_SHARED='"summit-viewer.follow": true' start_herdr summit-viewer
+fx=$(workspace "README.md=# Workspace\\nA needle in the readme.\\n" "src/app.ts=export const needle = 1;\\n" "docs/deep/inner/note.md=deep\\n")
+printf '# Workspace\nA needle in the readme, changed.\n' > "$fx/README.md"
+open_space "$fx"
+step "Viewer (workspace $fx)"
+
+# viewer <file|diff> <path> [find]: a viewer pane beside the workspace's terminal; prints its pane.
+viewer() {
+  local props
+  props=$(python3 -I -c '
+import json, sys
+kind, tab, root, path = sys.argv[1:5]
+p = {"diff": {"root": root, "on": None, "path": path, "title": "Uncommitted", "live": True, "untracked": False,
+      "args": ["--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "HEAD", "--", path]}} if kind == "diff" else {"file": f"{root}/{path}", "on": None}
+if len(sys.argv) > 5: p["find"] = sys.argv[5]
+p["tab"] = tab
+print(json.dumps(p))' "$1" "$TAB" "$fx" "$2" ${3+"$3"})
+  herdr-app do pane.split --pane "$TERM_PANE" --direction right --mod summit-viewer --props "$props" | json 'd.get("pane","")'
+}
+
+p=$(viewer file src/app.ts needle); sleep 2; noerr "code file with find" code; herdr-app do pane.close --pane "$p" >/dev/null
+p=$(viewer file README.md needle); sleep 2; noerr "markdown with find" markdown; herdr-app do pane.close --pane "$p" >/dev/null
+p=$(viewer diff README.md); sleep 2; noerr "diff of the uncommitted README" diff; herdr-app do pane.close --pane "$p" >/dev/null
+p=$(viewer file docs/deep/inner/note.md); sleep 1
+expect "Follow asks Files to reveal the file opened" reveal 'd.get("file","")' "$fx/docs/deep/inner/note.md"
+noerr "a file three folders deep" deep; herdr-app do pane.close --pane "$p" >/dev/null
+finish
