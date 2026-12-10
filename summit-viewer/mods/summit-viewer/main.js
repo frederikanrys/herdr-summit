@@ -82,6 +82,19 @@ export default class Viewer extends View {
     this.testing = checking() ? Promise.resolve(false) : readTextFile(`${appHome()}/data/smoke/summit-viewer.on`).then(Boolean, () => false);
     // And what it draws, to data/smoke-state/summit-viewer.json (see published).
     this.testing.then((on) => { this.testingOn = on; });
+    // And takes [{ op: "preview", on }] from data/smoke/summit-viewer.json, as ⌘E does (for pictures).
+    if (!checking()) cx.spawn(async (cx) => {
+      if (!(await this.testing)) return;
+      const dir = `${appHome()}/data/smoke`;
+      for (;;) {
+        const r = await exec("sh", ["-c", 'mv "$1/summit-viewer.json" "$1/summit-viewer.taken" 2>/dev/null && cat "$1/summit-viewer.taken" && rm -f "$1/summit-viewer.taken"', "take", dir]).catch(() => null);
+        let ops = [];
+        try { ops = r?.code === 0 && r.stdout.trim() ? JSON.parse(r.stdout) : []; } catch {}
+        for (const op of Array.isArray(ops) ? ops : [ops]) if (op?.op === "preview" && Boolean(op.on) !== this.preview) this.togglePreview();
+        cx.notify();
+        try { await watchFolder(dir); } catch { return; }
+      }
+    });
     this.handle = cx.focus_handle();
     // Find: the bar's own field, its options (kept for later files), the match it's on.
     this.finding = false; this.findAt = 0;

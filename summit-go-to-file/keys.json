@@ -1,0 +1,4 @@
+{
+  "global": { "shift shift": "mod.open:summit-go-to-file", "cmd-shift-o": "mod.open:summit-go-to-file" },
+  "mod:summit-viewer": { "shift shift": "mod.open:summit-go-to-file", "cmd-shift-o": "mod.open:summit-go-to-file" }
+}

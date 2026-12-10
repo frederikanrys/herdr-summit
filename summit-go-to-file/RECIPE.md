@@ -1,0 +1,131 @@
+# Summit Go to File
+
+Press Shift twice (or ⌘⇧O) and a dialog opens over the window with a search field. It lists the files of the repo you are working in. Type a few letters and the best matches show as you type: names that start with the text first, then names that contain it, then names by their word starts, as in IntelliJ ("ccc" finds `chat-composer.component.ts`). With the field empty, it lists the files you opened last in this repo. Enter opens the chosen file in the Viewer beside your terminal. PDFs, Office files and the like open in their macOS app.
+
+![Summit Go to File](preview.png)
+
+## Install
+
+For the agent adding this package to a Herdr home (`~/.config/herdr-app`):
+
+1. Tell the person first: the mod runs programs (`git`, `python3`, `open`, `rm`, `sh`), writes a file list to the system's temp folder, and reads files outside its own folder (the repo's file list, `mods/summit-viewer/mod.json`, `data/smoke/`). It does not reach the network.
+2. Copy `mods/summit-go-to-file/` to `~/.config/herdr-app/mods/summit-go-to-file/`. Leave out `RECIPE.md`, `preview.png` and `tests/`.
+3. Merge `keys.json` into the person's `keys.json`: `"shift shift"` (Shift twice) and `"cmd-shift-o"` both run `mod.open:summit-go-to-file`, in the `global` section and in the `mod:summit-viewer` section (so the keys also work while the Viewer has the keyboard). Ask before replacing a key they already use; ⌘⇧O is a common one.
+4. It needs:
+   - the `summit-viewer` package (same repo) to open files. Without it, Enter shows a notice and opens nothing, except the files that open in their macOS app.
+   - `python3`. macOS has it with Apple's Command Line Tools; if `python3` is missing, run `xcode-select --install`.
+   - `git` for repos (also from the Command Line Tools). Without a repo it lists the folder instead.
+5. Run `herdr-app check ~/.config/herdr-app/mods/summit-go-to-file` and see it pass. Then press Shift twice in the app.
+
+## What you see
+
+A dialog 760 × 560 px (from `mod.json`), on the theme's `popover` color, text 13.5 px. Top to bottom:
+
+- **The search field.** 46 px tall, 10 px from the dialog's top and sides, rounded 8 px, 1 px `border` line on the theme's `background`. Left: a 15 px search icon in `dim`. Middle: the field, text 14.5 px, placeholder "Go to file". Right: the file count in 12 px `dim`, such as "1234 files" (nothing while it has no count).
+- **A line under the field** (20 px in from the sides). Left: "Recently opened" in 11.5 px `dim`, only while the field is empty and recent files show. Right: the checkbox **Include hidden files**: a 14 px box rounded 3 px with an `input` border, then the label in 12 px `muted`. Ticked, the box fills with `accent`, shows an 11 px check mark in `accent_foreground`, and the label turns `foreground`. Hovering the label turns it `foreground` too.
+- **The list.** Fills the rest, 6 px in from the edges, with a scrollbar. Each row is 32 px tall, rounded 7 px, and shows:
+  - a 15 px file icon in `muted`, picked by the file's name and extension (code, JSON, image, sheet, text, script, config, Markdown, lock, git, plain file);
+  - the file name in semibold. For a match in the name, the matched letters are in `accent`;
+  - the folder it is in, relative to the repo, in 12.5 px `dim`, cut off with "…" when long;
+  - the repo's folder name on the right, in 12.5 px `dim`, at most 160 px wide.
+  The chosen row has the `selected` background; a hovered row gets `hover`.
+  With no rows, the list shows one line in 12.5 px `dim` instead (see the states below).
+- **A footer**, only when more than 60 files match: "… N more: type more to narrow it down", 11.5 px `dim`.
+
+## How it behaves
+
+**Where it looks.** It takes the folder of the focused terminal. When the focused pane is a mod (such as the Viewer), it takes a terminal in the same tab: an agent's if there is one, else the first. Failing that, it takes the focused folder, then the space's folder. If that folder is in a git repo, it lists the whole repo: tracked files and untracked ones, without git-ignored ones. Outside a repo, it lists the folder and everything under it, skipping `.git` and `node_modules` folders. A space on another machine is listed on that machine.
+
+**The states**, in the list area:
+
+- "Reading files…" while the files are listed.
+- "No files here" when there is no folder, the folder is empty, or the listing failed.
+- Empty field with recent files: up to 20 files you opened from this dialog in this repo, on this machine, newest first, under "Recently opened". A recent file that no longer exists is left out. A recent hidden file still shows, even with hidden files left out.
+- Empty field without recent files: "Type part of a file name".
+- Typing: it searches once typing pauses for 90 ms. The previous results stay until the new ones arrive; with none shown, it says "Searching…".
+- "No matching files" when nothing matches.
+- Without python3: "Go to File needs python3. It comes with Apple's Command Line Tools: run xcode-select --install." For a space on another machine, it says "needs python3 on <machine>".
+- Without its `match.py`: "Go to File's match.py is missing: install the summit-go-to-file package again."
+
+**Matching.** Upper and lower case are the same, and spaces around the text are ignored. A file matches in the first way that works, and the ways rank in this order:
+
+1. its name starts with the text (`readme` finds `README.md` first);
+2. its name contains the text;
+3. its name by word starts: each letter either follows the letter matched before it or starts a later word (`ccc` is `chat-composer.component.ts`, `cct` is `ChatComposerTest.ts`);
+4. its path contains the text (`src/app` works);
+5. its path by word starts, for two letters or more (`gtfm` is `go-to-file/main.js`).
+
+A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at a capital after a lower-case letter (camelCase), and at a digit after a non-digit. Letters scattered inside words don't match: `sess` finds `sessions.js` but not `settings.js`. Within each way, a shorter name (or path) ranks higher, and for a name that contains the text, an earlier match too; ties go A to Z by path. The best 60 rows show.
+
+**Hidden files.** A file is hidden when its name, or the name of any folder on its path, starts with "." (`.gitignore`, `.claude/settings.json`). They are left out until **Include hidden files** is ticked. Ticking it searches again, puts the keyboard back in the field and changes the file count. It is unticked each time the dialog opens.
+
+**Keys and clicks.**
+
+- ↑ and ↓ move the selection, wrapping from the last row to the first and back, and scroll it into view.
+- Enter opens the selected row. A click selects a row; a double-click opens it.
+- Esc closes the dialog. Shift twice or ⌘⇧O again also closes it (`mod.open` toggles).
+
+**Opening a file.** The dialog closes and remembers the file as recently opened. Then:
+
+- A file of these kinds, on this computer, opens in its macOS app (`open`): html, htm, pdf, doc, docx, xls, xlsx, xlsm, ppt, pptx, key, pages, numbers, odt, ods, odp, rtf, woff, woff2, ttf, otf, zip, gz, tgz, dmg, mp3, mp4, mov, wav, m4a, avi. This works with or without the Viewer.
+- When the tab already has a Viewer pane, that Viewer shows the file and gets the focus.
+- Otherwise a Viewer opens to the right of the focused pane, showing the file.
+- Without the Viewer installed, a warning notice says "Summit Viewer isn't installed", with "Go to File opens <name> in the Viewer, from the summit-viewer package. Install it to open files here." Nothing opens.
+
+## Built from
+
+**Files.** `mods/summit-go-to-file/`:
+
+- `mod.json`: `{ "place": "none", "title": "Go to File", "overlay": { "kind": "dialog", "width": 760, "height": 560 } }`. It is never docked; `mod.open` shows it as a dialog.
+- `main.js`: the dialog, a `View` with an `InputState`/`Input` field and a `ScrollHandle` on the list (both released in `close()`).
+- `match.py`: the listing and the matching.
+- `icons/*.svg`: the file icons.
+- `jsconfig.json`, `gpui-kit.d.ts`: editor help only.
+
+`keys.json` at the package root holds the two keys, in `global` and in `mod:summit-viewer`.
+
+**The `herdr` functions it uses.** `focused()`, `panes()`, `spaces()` (where it opened and on which machine), `theme()`, `props().overlay` and `closeOverlay`, `exec`, `readTextFile`, `appHome()`, `shared`/`setShared`, `run`, `notify`, `checking()`.
+
+**What it does, in order.**
+
+1. `init` finds the folder (see Where it looks), the tab, and the space's `machine`. Under `herdr-app check` (`checking()`) it stops there.
+2. In one task, still while the dialog opens:
+   - reads `<appHome>/mods/summit-viewer/mod.json`: content means the Viewer is installed;
+   - reads its own `<appHome>/mods/summit-go-to-file/match.py` as text;
+   - runs `git rev-parse --show-toplevel` in the folder (on the space's machine); the repo's top, else the folder itself, is the root;
+   - runs `python3 -I -c <match.py> list <root>` (timeout 60 s) once.
+3. Each search runs `python3 -I -c <match.py> find <root> <query> 60 <recent JSON> <0|1>` (timeout 20 s). It answers `{ total, count, rows: [{ path, at }], recent }`. `at` is the matched range in the name, for the highlight. A sequence number drops answers to older queries.
+4. Opening runs `open <file>` for the kinds above. Otherwise it uses the Viewer's contract key: `setShared("summit-viewer.open", { tab, file, on, at: Date.now() })` and `run("pane.focus", { pane })` for a Viewer already in the tab, or `run("pane.split", { direction: "right", mod: "summit-viewer", props: { file, on, tab } })` for a new one.
+
+**`match.py`.**
+
+- `list` runs `git --no-optional-locks ls-files -z --cached --others --exclude-standard` in the root (timeout 20 s). When git fails, it walks the folder instead. It writes the paths, one per line, to `<temp>/herdr-go-to-file-<first 16 hex of sha1(root)>.list` (Python's `tempfile.gettempdir()`, on the machine it runs on), and prints the total.
+- `find` reads that list (or lists again if it is missing), drops hidden paths unless asked, scores every path and prints the best rows. Root `-` reads the paths from stdin instead; the tests use this.
+- Scores: name starts 5000 − name length; name contains 4000 − name length − position; name by word starts 3000 − name length; path contains 2000 − path length; path by word starts 1000 − path length. Before the word-start tests, a quick check drops paths that don't hold every letter in order. The word-start test is a memoised search.
+
+**Shared state.** It owns `summit-go-to-file.recent`: a list of `{ root, path, on }`, newest first, at most 100 across all repos and machines. It writes the Viewer's contract key `summit-viewer.open`.
+
+**Art.** The file icons in `icons/` are Lucide icons (lucide.dev, ISC licence): `file`, `file-code`, `file-json`, `file-image`, `file-text`, `file-terminal`, `lock`, `file-sheet` (Lucide's `file-spreadsheet`), `config` (`settings-2`), `book` (`book-open`) and `git` (`git-merge`). They are copies of the `summit-files` package's icons. The search icon and the check mark are Herdr's own, from the shipped `workspace-chrome` mod (`mods/workspace-chrome/search.svg`, `check.svg`).
+
+## Watch out
+
+- **Closing the dialog cancels its tasks.** Anything after an `await` in `open()` would never run. So the Viewer check and the reading of `match.py` happen when the dialog opens, and `open()` does everything without waiting: remember the file, close, then `open`, `setShared`, `run` or `notify`.
+- **`readTextFile` of a missing file resolves to empty, not an error.** Check the content, not success, when asking whether the Viewer is installed.
+- **Matching runs in Python, not in the mod.** Herdr's JS engine can't score tens of thousands of paths in time, and a draw that runs too long is cut off. `match.py` is passed as text to `python3 -I -c`, so it runs on a space's other machine too. The list is made once per opening; each search only reads the temp file. That file is overwritten on the next opening and never removed.
+- **No python3, or a failure.** An `exec` that rejects with "not found", "no such file" or "cannot start" means no python3, and the dialog says so. Any other failure (such as the 60 s listing timeout on a huge folder) ends as "No files here".
+- **The count** is the number of files after the hidden filter. Right after the listing it briefly counts hidden files too, until the first search answers.
+- **Kept in step with summit-files** by `harness/tests/shared-copies.test.mjs`: every icon in `icons/` equals Files' icon of that name, the icon table and `iconFor` are the same text as Files', and the list of kinds that open in their app is the same in Files, Go to File, the Viewer's file links and `summit-open`. Change one, change them all.
+- **Shift twice** is the key `"shift shift"`: two presses of Shift in a row. Herdr's key docs don't describe this form.
+- **Limits:** 60 rows shown; 20 recent files shown, 100 kept; the folder walk outside a repo stops after about 100,000 files; listing times out at 60 s, a search at 20 s, `git ls-files` at 20 s.
+- **Not like IntelliJ:** a space in the query is matched as a space, not as a word break. Only name matches (ways 1 and 2) get a highlight.
+- **Assumes macOS:** `open` for the app files and `xcode-select` in the python3 message. Files on another machine always go to the Viewer, never to `open`.
+- **Test hook (live tests only):** when it opens, the dialog takes a query from `<appHome>/data/smoke/summit-go-to-file.json` (`{ query, hidden, open, at }`) if it is under 30 s old, deletes it, and writes what it found and drew to `data/smoke-state/summit-go-to-file.json`. It replaces the field's text by selecting it all first: `set_value` alone adds to it.
+
+## Done when
+
+- `herdr-app check ~/.config/herdr-app/mods/summit-go-to-file` passes.
+- `harness/test summit-go-to-file` passes, with the repo-wide `harness/tests/shared-copies.test.mjs` first:
+  - `tests/go-to-file.test.mjs` (matching): a name that starts with the text comes first (`readme`); `gtfm` finds `tests/go-to-file.test.mjs`, then `mods/go-to-file/main.js` and `mod.json`; `ccc` and `cct` match by word starts and camelCase; `tettt` finds nothing and `sess` only `sessions.js`; the match range `[3, 7]` for `sion` in `sessions.js`; 25,000 paths answer in under 3 s with 60 rows; the order for `tes`; hidden files left out, found with hidden on, and kept in the recent list.
+  - `tests/go-to-file-view.test.mjs` (the dialog on a real repo): it counts 4 files with a hidden one left out; `ccc` finds the component; Include hidden files finds `.vault/secret-notes.md`; Enter splits a Viewer to the right with `{ file, on: null, tab }` and closes; a Viewer already in the tab gets the file through `summit-viewer.open` and the focus; without the Viewer, a notice and nothing run; a PDF opens with `open`, Viewer or not; an opened file shows under "Recently opened" next time; without python3 the list says to run `xcode-select --install`.
+  - `tests/live.sh` (a private Herdr with this package and the Viewer): `ccc` finds and draws 1; the dialog has no errors and closes; `deep` finds 1; `secret` finds 0, then 1 with hidden files; opening `deep` closes the dialog and focuses a new Viewer pane beside the terminal.
+- In the app: Shift twice opens the dialog with the repo's file count; typing shows highlighted matches; Esc closes it; Enter on a Markdown file opens it in a Viewer to the right.

@@ -1,0 +1,4 @@
+{
+  "global": { "cmd-shift-f": "mod.open:summit-find-in-files" },
+  "mod:summit-viewer": { "cmd-shift-f": "mod.open:summit-find-in-files" }
+}
