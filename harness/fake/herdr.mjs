@@ -1,0 +1,73 @@
+// A stand-in for Herdr's "herdr" module, reading and writing the fake world (world.mjs). Every
+// function Herdr declares in herdr.d.ts exists here; the ones a test has no use for return an empty
+// or harmless value.
+import { world } from "./world.mjs";
+
+const pending = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
+
+// Live data
+export const props = () => world.props;
+export const spaces = () => world.spaces;
+export const panes = () => world.panes;
+export const agents = () => world.agents;
+export const machines = () => world.machines;
+export const terminals = () => world.terminals;
+export const focused = () => world.focused;
+export const layout = () => world.layout;
+export const layoutOptions = () => ({});
+export const layouts = () => ["summit"];
+export const commands = () => [];
+export const keys = () => [];
+export const placement = () => null;
+export const updates = () => ({ notes: [] });
+export const telemetry = () => ({ enabled: false });
+export const settings = () => world.settings;
+export const window = () => world.window;
+export const themes = () => [];
+export const fonts = () => [];
+// Every colour is its own name ("#accent"), so a test can tell which one was used.
+export const theme = () => new Proxy({}, { get: (_t, name) => (typeof name === "string" ? `#${name}` : undefined) });
+
+// Shared state
+export const shared = (key) => world.shared[key];
+export const setShared = (key, value) => { world.shared[key] = value; };
+
+// Acting
+export const run = (name, args = {}) => { world.runs.push({ name, args }); return null; };
+export const openOverlay = (options) => { world.overlays.push(options); return `overlay-${world.overlays.length}`; };
+export const closeOverlay = (id) => { world.overlays = world.overlays.filter((_o, i) => `overlay-${i + 1}` !== id); };
+export const notify = (n) => { world.notifications.push(n); };
+export const nextCommand = () => (world.commands.length ? Promise.resolve(world.commands.shift()) : pending());
+export const setAgentOrder = () => {};
+export const setWindowTitle = () => {};
+export const setBadge = () => {};
+export const presentUpdateNotes = () => {};
+
+// The machine
+export const checking = () => world.checking;
+export const appHome = () => world.home;
+export const home = () => world.home.replace(/\/\.config\/herdr-app$/, "");
+export async function exec(cmd, args = [], options = {}) {
+  world.execs.push({ cmd, args, options });
+  return (world.exec && (await world.exec(cmd, args, options))) ?? { code: 0, stdout: "", stderr: "" };
+}
+export const hc = (args) => exec("hc", args);
+export async function readTextFile(path) {
+  if (path in world.files) return world.files[path];
+  throw new Error(`no such file: ${path}`);
+}
+export async function writeTextFile(path, text) { world.written[path] = text; world.files[path] = text; }
+export const watchFolder = () => pending();
+export const knownAgents = async () => [];
+export const pickFolder = async () => null;
+export const pickFiles = async () => null;
+export const playSound = () => {};
+export const terminalRows = () => null;
+
+// Feedback (the app's own form)
+export const feedbackPreview = () => null;
+export const feedbackPasteImage = async () => null;
+export const feedbackPickImages = async () => null;
+export const feedbackAttachImages = async () => null;
+export const feedbackClearImages = () => {};
+export const sendFeedback = async () => null;
