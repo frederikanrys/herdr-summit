@@ -52,9 +52,9 @@ export async function exec(cmd, args = [], options = {}) {
   return (world.exec && (await world.exec(cmd, args, options))) ?? { code: 0, stdout: "", stderr: "" };
 }
 export const hc = (args) => exec("hc", args);
+// As in Herdr: a file that isn't there comes back empty (null), not as an error.
 export async function readTextFile(path) {
-  if (path in world.files) return world.files[path];
-  throw new Error(`no such file: ${path}`);
+  return path in world.files ? world.files[path] : null;
 }
 export async function writeTextFile(path, text) { world.written[path] = text; world.files[path] = text; }
 export const watchFolder = () => pending();

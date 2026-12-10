@@ -23,6 +23,7 @@ test("Follow asks Files to reveal the file", async () => {
 - **`world`** (`fake/world.mjs`) is what the mod sees and does: `props`, `shared`, `files`, `spaces`, `panes`, `settings`, `window`, `exec` (a handler for programs; every program succeeds silently without one), and what it did: `runs` (commands), `execs`, `overlays`, `notifications`, `written`. `reset()` gives each test a fresh one.
 - **`mount(url, props)`** creates the view, runs its `init`, lets its tasks run, and returns `render()`, `click(id)` and `settle()`.
 - **Elements record** their id, text, children and handlers (`fake/gpui-kit.mjs`): `find(tree, id)` finds one, `textOf(el)` reads its text. Styling calls are recorded too, in `nodeOf(el).calls`, but tests should check what a person sees (text, which buttons exist, what a click does), not styles.
+- **As in Herdr**, `readTextFile` of a file that isn't there resolves empty (`null`) rather than failing: check content, not success (the live tests found this).
 - **Not faked:** layout and drawing (sizes, scrolling, the editor's own behaviour). Those belong in the live tests.
 
 ## `live/`: a private Herdr, for live tests

@@ -1,11 +1,12 @@
-// Cmd-click on a file path in a terminal: reveal it in the Files panel (summit-files, shared
-// "summit-files.reveal") and open it in the tab's viewer through summit-open, the way a click in
-// Files does. Office files, PDFs, HTML and the like pass to Herdr's own opener (their app).
+// Cmd-click on a file path in a terminal: open it in the tab's viewer the way a click in Files does
+// (the tab's viewer pane takes a "summit-viewer.open" request, else one is split in beside the
+// terminal), and, when the Files panel (summit-files) is installed, reveal it there too
+// ("summit-files.reveal"); a folder is revealed in Files, or left to Herdr without it. Office files, PDFs, HTML and the like pass to Herdr's own opener (their app).
 // Herdr's path detection stops at a space, so a click on part of "02 - Areas/…/x.md" is
 // matched against the full paths on the terminal's screen (scan.js).
 // The last click is written to data/summit-file-link/last-click.json, to see what Herdr sent.
 
-import { exec, run, setShared, appHome } from "herdr";
+import { exec, run, setShared, appHome, panes, readTextFile } from "herdr";
 import { screenFiles } from "./scan.js";
 
 // Keep in step with EXTERNAL in mods/summit-files/main.js and mods/summit-viewer/bin/summit-open.
@@ -21,6 +22,20 @@ async function kindOf(path) {
 
 function note(entry) {
   exec("sh", ["-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/last-click.json"', "note", `${appHome()}/data/summit-file-link`, JSON.stringify(entry, null, 1)]).catch(() => {});
+}
+
+// A missing file may come back empty rather than as an error: only content counts.
+const filesInstalled = () => readTextFile(`${appHome()}/mods/summit-files/mod.json`).then((t) => Boolean(t), () => false);
+
+function openInViewer(path, line, source) {
+  const at = Date.now(), goto = line ? { line } : {};
+  const viewer = panes().find((p) => p.mod === "summit-viewer" && p.tab === source.tab);
+  if (viewer) {
+    setShared("summit-viewer.open", { tab: source.tab, file: path, on: null, at, ...goto });
+    run("pane.focus", { pane: viewer.pane });
+  } else {
+    run("pane.split", { direction: "right", pane: source.pane, mod: "summit-viewer", props: { file: path, on: null, tab: source.tab, ...goto } });
+  }
 }
 
 function reveal(path) {
@@ -40,9 +55,10 @@ export async function handleLink({ link, source }) {
     if (hit) { path = hit.file; kind = "file"; via = "screen"; }
   }
   note({ at: new Date().toISOString(), raw: link.raw, herdrPath: link.path, resolved: kind ? path : null, kind, via });
-  if (kind === "dir") { reveal(path); return "handled"; }
+  const files = await filesInstalled();
+  if (kind === "dir") { if (!files) return "pass"; reveal(path); return "handled"; }
   if (kind !== "file" || EXTERNAL.has(extension(path))) return "pass";
-  reveal(path);
-  await exec(`${appHome()}/mods/summit-viewer/bin/summit-open`, [path]).catch(() => null);
+  if (files) reveal(path);
+  openInViewer(path, link.line, source);
   return "handled";
 }

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# summit-viewer's live tests, in a private Herdr (harness/live): code, markdown and a diff with
-# find, and Follow asking Files to reveal what's opened.
+# summit-viewer's live tests, in a private Herdr (harness/live): alone, code, markdown and a diff with
+# find, and no reveals; then with summit-files installed, Follow asking Files to reveal what's opened.
 ART=${ART:-${TMPDIR:-/tmp}/summit-live/summit-viewer}
 . "$(dirname "$0")/../../harness/live/lib.sh"
 
@@ -27,7 +27,13 @@ print(json.dumps(p))' "$1" "$TAB" "$fx" "$2" ${3+"$3"})
 p=$(viewer file src/app.ts needle); sleep 2; noerr "code file with find" code; herdr-app do pane.close --pane "$p" >/dev/null
 p=$(viewer file README.md needle); sleep 2; noerr "markdown with find" markdown; herdr-app do pane.close --pane "$p" >/dev/null
 p=$(viewer diff README.md); sleep 2; noerr "diff of the uncommitted README" diff; herdr-app do pane.close --pane "$p" >/dev/null
+p=$(viewer file docs/deep/inner/note.md); sleep 2
+same "without Files, Follow reveals nothing (it's on in the seeded state)" "$(state reveal 'd.get("file","")')" ""
+noerr "a file three folders deep" deep; herdr-app do pane.close --pane "$p" >/dev/null
+
+step "With Files installed"
+sh "$LIVE_REPO/harness/sync" summit-files >/dev/null; sleep 2
 p=$(viewer file docs/deep/inner/note.md); sleep 1
 expect "Follow asks Files to reveal the file opened" reveal 'd.get("file","")' "$fx/docs/deep/inner/note.md"
-noerr "a file three folders deep" deep; herdr-app do pane.close --pane "$p" >/dev/null
+noerr "the viewer with Files beside it" with-files; herdr-app do pane.close --pane "$p" >/dev/null
 finish

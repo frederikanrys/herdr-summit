@@ -41,3 +41,9 @@ test("a request for this tab opens that file; one for another tab doesn't", asyn
   view.render(); await view.settle();
   assert.match(textOf(find(view.render(), "viewer-header")), /b\.ts/);
 });
+
+test("without Files installed, there's no Follow button", async () => {
+  world.files["/work/docs/notes.md"] = "# Notes\n";
+  const view = await mount(MOD, { tab: "t1", file: "/work/docs/notes.md" });
+  assert.equal(find(view.render(), "viewer-follow"), null);
+});

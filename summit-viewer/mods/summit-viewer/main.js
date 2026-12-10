@@ -92,6 +92,14 @@ export default class Viewer extends View {
     // Preview or Edit stays as left, for later files and after a restart (this pane's own storage).
     try { this.preview = localStorage.getItem("preview") === "1"; } catch { this.preview = false; }
     if (p?.line) this.goto = { line: p.line, find: p.find ?? "" };
+    // Follow needs the Files panel (summit-files): without it, no Follow button and no reveals.
+    this.hasFiles = false;
+    cx.spawn(async (cx) => {
+      // A missing file may come back empty rather than as an error: only content counts.
+      this.hasFiles = await readTextFile(`${appHome()}/mods/summit-files/mod.json`).then((t) => Boolean(t), () => false);
+      if (this.hasFiles) this.followed(cx);
+      cx.notify();
+    });
     if (p?.diff) this.openDiff(p.diff, cx, false);
     else this.open(p?.file ?? null, p?.on ?? null, cx, false);
     this.takeRequest(cx);
@@ -462,7 +470,7 @@ export default class Viewer extends View {
   }
 
   // Follow in Files: the crosshair toggle, shared by every viewer and kept across restarts.
-  following() { return shared("summit-viewer.follow") === true; }
+  following() { return this.hasFiles && shared("summit-viewer.follow") === true; }
 
   toggleFollow() {
     const on = !this.following();
@@ -687,11 +695,11 @@ export default class Viewer extends View {
       })
       .child(h_flex().id("viewer-header").h(36).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border).on_mouse_down("left", this.grab())
         // Follow in Files, on the far left: on, every file shown here is selected in Files too.
-        .child(div().id("viewer-follow").flex_none().size(24).flex().items_center().justify_center().rounded(6).cursor_pointer()
+        .when(this.hasFiles, (el) => el.child(div().id("viewer-follow").flex_none().size(24).flex().items_center().justify_center().rounded(6).cursor_pointer()
           .when(this.following(), (el) => el.bg(t.selected).text_color(t.accent))
           .when(!this.following(), (el) => el.text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)))
           .tooltip(this.following() ? "Following in Files: click to stop" : "Follow in Files: select each file shown here in the Files panel")
-          .on_click((_e, cx) => { this.toggleFollow(); cx.notify(); }).child(svg("mods/summit-viewer/locate.svg").size(14)))
+          .on_click((_e, cx) => { this.toggleFollow(); cx.notify(); }).child(svg("mods/summit-viewer/locate.svg").size(14))))
         .when(this.history.length > 0, (el) => el.child(button("viewer-back", "←", (cx) => this.back(cx))))
         .child(h_flex().flex_1().min_w(0).gap(6).items_center()
           // The name keeps its room (up to 60%); a diff's badge and title give way first.
