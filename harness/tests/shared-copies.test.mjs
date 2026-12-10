@@ -18,6 +18,12 @@ function between(path, from, to) {
   return text.slice(a + from.length, b).replace(/\s+/g, " ").trim();
 }
 
+test("Spaces' group folders are Files' folder icons", () => {
+  for (const name of ["folder.svg", "folder-open.svg"]) {
+    assert.equal(read(`summit-spaces/mods/summit-spaces/icons/${name}`), read(`summit-files/mods/summit-files/icons/${name}`), name);
+  }
+});
+
 test("Go to File's icons are the same files as Files' icons", () => {
   const dir = (p) => new URL(p, repo);
   const mine = readdirSync(dir("summit-go-to-file/mods/summit-go-to-file/icons/"));

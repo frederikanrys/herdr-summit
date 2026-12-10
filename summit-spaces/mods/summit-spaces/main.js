@@ -7,12 +7,13 @@
 // And space groups (groups.js): folders above the spaces in no group, opened and closed with a
 // click, made with the header's folder button, changed from their right-click menu and the
 // spaces' (summit-spaces-menu), filled by dragging spaces onto them. Their order is Herdr's order.
+// The live tests drive the groups through data/smoke/summit-spaces.json (see takeRequests).
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, ScrollHandle } from "gpui-base";
-import { spaces, machines, panes, agents, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout } from "herdr";
+import { spaces, machines, panes, agents, focused, run, openOverlay, exec, hc, theme, shared, setShared, watchFolder, window, layout, readTextFile, appHome, checking } from "herdr";
 import { sessionsOf, foldToggle, withSessions, mark } from "./sessions.js";
-import { read, assign, moveTo, groupOf, arrange, calling } from "./groups.js";
+import { read, create, rename, remove, assign, moveTo, shift, groupOf, arrange, calling } from "./groups.js";
 
 const groupState = () => read(shared("summit-spaces.groups"));
 
@@ -123,6 +124,65 @@ export default class Spaces extends View {
     this.overGroup = null;
     // The sessions' ages ("4m") move on without anything else changing.
     cx.timer.every(30000, (cx) => { if (window()?.visible && agents().length) cx.notify(); });
+    this.testing = false;
+    if (!checking()) this.listenForTests(cx);
+  }
+
+  // The live tests (tests/live.sh) can't right-click or drag, and groups live in shared state. When
+  // the file data/smoke/summit-spaces.on is there (not empty) as the panel starts, it takes requests from
+  // data/smoke/summit-spaces.json: a list of { op: "new" | "rename" | "fill" | "empty" | "move" |
+  // "fold" | "delete", group (by name), name, space (by name), by, folded }, done as the menus and a
+  // drag do; and it writes what it shows to data/smoke-state/summit-spaces.json. Otherwise this
+  // is one read of a missing file.
+  listenForTests(cx) {
+    const dir = `${appHome()}/data/smoke`;
+    cx.spawn(async (cx) => {
+      if (!(await readTextFile(`${dir}/summit-spaces.on`).catch(() => null))) return;
+      this.testing = true; cx.notify();
+      for (;;) {
+        await this.takeRequests(dir, cx);
+        try { await watchFolder(dir); } catch { return; }
+      }
+    });
+  }
+
+  async takeRequests(dir, cx) {
+    const r = await exec("sh", ["-c", 'mv "$1/summit-spaces.json" "$1/summit-spaces.taken" 2>/dev/null && cat "$1/summit-spaces.taken" && rm -f "$1/summit-spaces.taken"', "take", dir]).catch(() => null);
+    if (!r || r.code !== 0 || !r.stdout.trim()) return;
+    let ops;
+    try { ops = JSON.parse(r.stdout); } catch { return; }
+    let state = groupState();
+    for (const o of Array.isArray(ops) ? ops : [ops]) {
+      const g = state.groups.find((x) => x.name === o.group), w = spaces().find((x) => x.name === o.space);
+      const m = w?.machine ?? g?.machine ?? null;
+      if (o.op === "new") {
+        const id = `g${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
+        state = create(state, id, o.name, m);
+        if (w) state = assign(state, w.id, id, m);
+      } else if (o.op === "rename" && g) state = rename(state, g.id, o.name);
+      else if (o.op === "fill" && g && w) state = assign(state, w.id, g.id, m);
+      else if (o.op === "empty" && w) state = assign(state, w.id, null, m);
+      else if (o.op === "move" && g) state = shift(state, g.id, o.by);
+      else if (o.op === "delete" && g) state = remove(state, g.id);
+      else if (o.op === "fold" && g) this.setGroupFolded(g.id, o.folded !== false);
+    }
+    this.saveGroups(state);
+    cx.notify();
+  }
+
+  // What the list shows, for the live tests: written by the frame that draws it, whenever it changed.
+  publish(cx) {
+    if (!this.testing) return;
+    const rows = this.lastRows ?? [], st = groupState();
+    const state = {
+      groups: st.groups.map((g) => ({ name: g.name, folded: this.groupsFolded.has(g.id), spaces: rows.filter((r) => r.group === g.id).map((r) => r.w.name) })),
+      loose: rows.filter((r) => !r.group).map((r) => r.w.name),
+      shown: spaces().find((s) => s.active)?.name ?? null,
+    };
+    const text = JSON.stringify(state);
+    if (text === this.published) return;
+    this.published = text;
+    cx.timer.after(1, () => exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", text, `${appHome()}/data/smoke-state/summit-spaces.json`]).catch(() => null));
   }
 
   checkNew(cx) {
@@ -402,6 +462,7 @@ export default class Spaces extends View {
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed) {
     const rows = this.ordered();
+    this.lastRows = rows;
     const ag = agents(), ps = panes(), f = focused();
     // The shown space opens its sessions when it becomes the shown one (a click, a key, the
     // agents list), so the agent it shows is in view; folding it again afterwards sticks.
@@ -569,7 +630,7 @@ export default class Spaces extends View {
       })
       .on_mouse_down("right", () => this.groupMenu(g))
       .child(svg(`mods/workspace-chrome/chevron-${folded ? "right" : "down"}.svg`).size(11).flex_none().text_color(t.dim))
-      .child(svg(`mods/summit-files/icons/${folded ? "folder" : "folder-open"}.svg`).size(14).flex_none().text_color(t.muted))
+      .child(svg(`mods/summit-spaces/icons/${folded ? "folder" : "folder-open"}.svg`).size(14).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().font_semibold().text_size(12.5).text_color(t.foreground).child(g.name))
       .when(Boolean(top), (el) => el.child(mark(t, top, true)))
       .child(div().flex_none().text_size(11).text_color(t.dim).child(String(inside.length)));
@@ -701,7 +762,7 @@ export default class Spaces extends View {
       .child(div().absolute().right(5).text_color(tone(t, w.status)).child(glyph(w.status))));
   }
 
-  render() {
+  render(cx) {
     const t = theme();
     const collapsed = narrow();
     const palette = ["ansi6", "ansi3", "ansi4", "ansi5", "ansi2", "ansi1"];
@@ -717,6 +778,7 @@ export default class Spaces extends View {
     }
     if (changed) setShared("space.colors", kept);
     const list = this.grouped(t, collapsed);
+    this.publish(cx);
     // Bring the active space into view when it, or its place in the list, changes; a row already in view stays put.
     const active = sp.find(p => p.active)?.id;
     if (active !== this.revealed || this.activeAt !== this.revealedAt) {
