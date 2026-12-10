@@ -70,7 +70,7 @@ A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at 
 - A file of these kinds, on this computer, opens in its macOS app (`open`): html, htm, pdf, doc, docx, xls, xlsx, xlsm, ppt, pptx, key, pages, numbers, odt, ods, odp, rtf, woff, woff2, ttf, otf, zip, gz, tgz, dmg, mp3, mp4, mov, wav, m4a, avi. This works with or without the Viewer.
 - When the tab already has a Viewer pane, that Viewer shows the file and gets the focus.
 - Otherwise a Viewer opens to the right of the focused pane, showing the file.
-- Without the Viewer installed, a warning notice says "Summit Viewer isn't installed", with "Go to File opens <name> in the Viewer, from the summit-viewer package. Install it to open files here." Nothing opens.
+- Without the Viewer installed, a warning notice says "The Viewer isn't installed", with "Go to File opens <name> in the Viewer. Install the Viewer to open files here." Nothing opens.
 
 ## Built from
 

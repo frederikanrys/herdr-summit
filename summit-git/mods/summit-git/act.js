@@ -40,7 +40,7 @@ export async function openInViewer(diff) {
   const tab = focused()?.tab ?? null;
   const viewer = await readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).catch(() => null);
   if (!viewer) {
-    notify({ title: "Summit Viewer isn't installed", body: `The Git panel opens ${diff.path.split("/").pop()}'s diff in the Viewer, from the summit-viewer package. Install it to see diffs here.`, level: "warning" });
+    notify({ title: "The Viewer isn't installed", body: `The Git panel opens ${diff.path.split("/").pop()}'s diff in the Viewer. Install the Viewer to see diffs here.`, level: "warning" });
     return false;
   }
   const existing = tab && panes().find((p) => p.mod === "summit-viewer" && p.tab === tab);

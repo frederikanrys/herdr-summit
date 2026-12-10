@@ -184,7 +184,7 @@ export default class FindInFiles extends View {
     }
     closeOverlay(props()?.overlay);
     if (!existing && !this.hasViewer) {
-      notify({ title: "Summit Viewer isn't installed", body: `Find in Files opens ${base(file)} in the Viewer, from the summit-viewer package. Install it to open matches here.`, level: "warning" });
+      notify({ title: "The Viewer isn't installed", body: `Find in Files opens ${base(file)} in the Viewer. Install the Viewer to open matches here.`, level: "warning" });
       return;
     }
     if (existing) {

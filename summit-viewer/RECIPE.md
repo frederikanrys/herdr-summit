@@ -32,11 +32,13 @@ Nothing docks by itself (`"place": "none"`). A Viewer pane opens when:
 
 One pane, top to bottom, on the theme's `background` with 14px text.
 
+Herdr's pane header above it reads "Viewer": the Viewer names each unnamed Viewer pane so (`pane.rename`), as Herdr would otherwise show the folder name `summit-viewer`. A name the person gives a pane stays.
+
 **Header**, 36px high, with 12px padding at the sides and a `border` line below. From left to right:
 
 - **Follow**: a 24×24 crosshair button (`locate.svg`, 14px). It shows only when summit-files is installed. When on, it has a `selected` background and an `accent` icon. When off, the icon is `dim`.
 - **←** (Back): shows once you have followed a link, or gone from a diff to its file.
-- **The file's name**: semibold, 13px. It may take up to 60% of the header. With no file the header says "Viewer".
+- **The file's name**: semibold, 13px, with the room the buttons leave; for a diff at most 60% of it. With no file the header says "Viewer".
 - **For a diff**: a small "Diff" badge (11px, `muted` on `raised`), then the diff's title (12px, `dim`, with a tooltip). They shrink first when space is short.
 - **●**: a dot in `ansi3` when there are unsaved edits.
 - **Save state** while editing (12px, `dim`): "Editing", "Saving…", "Saved", or "Not saved" in `ansi1`.
@@ -44,8 +46,7 @@ One pane, top to bottom, on the theme's `background` with 14px text.
   - "Preview ⌘E" / "Edit ⌘E": for markdown and HTML you are editing.
   - "Preview ⌘E" / "Source ⌘E": for markdown and HTML you can only read.
   - "File": for a diff of a tracked file.
-  - "Finder": for a file on this Mac.
-  - "Open": for a file on this Mac.
+  - Two 24px icon buttons (`dim`, `hover` behind them), for a file on this Mac: a folder ("Show in Finder") and an arrow out of a box ("Open in its app"). Icons, so the name stays readable in a narrow pane.
 
 **Conflict strip**: shows only when a save stopped because the file changed on disk. It sits under the header on `surface`, with a 3px `ansi1` bar on its left. The message reads "Not saved: the file changed on disk meanwhile." (or "…was deleted meanwhile."). If a file was waiting to open, it adds "Answer to open <name>." Two buttons follow: "Reload (theirs)", and "Overwrite (yours)" in the primary `solid` colours.
 
@@ -235,7 +236,7 @@ Files outside its folder:
 - `herdr-app check` passes for `mods/summit-viewer` and `mods/summit-file-link`.
 - `harness/test summit-viewer` passes:
   - `tests/viewer.test.mjs`: diff rows and their numbers, find with and without Match case, markdown blocks, the Obsidian clean-up;
-  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't; a diff waiting behind a save conflict is named in the strip; on a layout without Summit's panel no layout command runs;
+  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't; a diff waiting behind a save conflict is named in the strip; on a layout without Summit's panel no layout command runs; an unnamed Viewer pane is renamed "Viewer" and a named one is left alone;
   - `tests/file-link.test.mjs`: a file goes to the tab's Viewer through `summit-viewer.open` (or a split when there is none); a line number goes along; Files reveals the file when installed; a folder is revealed or passed on; the panel is shown only on a layout that has it; a click writes nothing;
   - `tests/summit-open.test.mjs`: without summit-files, `summit-open` splits a Viewer in at once;
   - `tests/live.sh`, in a private Herdr: a code file and a markdown file open with find; the live diff of an uncommitted README draws; a file three folders deep opens; nothing is revealed without Files; Follow reveals the opened file once summit-files is installed.

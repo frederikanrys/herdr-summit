@@ -2,7 +2,7 @@
 // and opening a file from a request.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { world, reset, installed, mount, find, textOf } from "../../harness/fake/index.mjs";
+import { world, reset, installed, mount, find, textOf, fireTimers } from "../../harness/fake/index.mjs";
 
 const MOD = new URL("../mods/summit-viewer/main.js", import.meta.url);
 
@@ -71,4 +71,12 @@ test("on a layout without Summit's panel, Follow reveals the file but runs no la
   await view.click("viewer-follow");
   assert.equal(world.shared["summit-files.reveal"]?.file, "/work/docs/notes.md");
   assert.equal(world.runs.some((r) => r.name.startsWith("layout.")), false);
+});
+
+test("Viewer panes are named Viewer, not after the mod's folder; a name someone gave stays", async () => {
+  world.panes = [{ pane: "pv", mod: "summit-viewer", tab: "t1", name: null }, { pane: "pw", mod: "summit-viewer", tab: "t2", name: "notes" }];
+  const view = await mount(MOD, { tab: "t1" });
+  view.render(); await fireTimers();
+  const renames = world.runs.filter((r) => r.name === "pane.rename").map((r) => r.args);
+  assert.deepEqual(renames, [{ pane: "pv", name: "Viewer" }]);
 });

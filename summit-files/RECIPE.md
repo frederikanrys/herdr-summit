@@ -16,7 +16,7 @@ For the installing agent. macOS only.
    If one of these names is already taken, stop and ask. The mods open each other by name, draw icons from `mods/summit-files/…`, and other Summit packages look for `mods/summit-files/mod.json`, so a rename breaks them.
 2. **Keys:** none. The package has no `keys.json`.
 3. **Needs:**
-   - The `summit-viewer` package, to open files. Without it the tree, menu and history all work, but a click on a viewable file shows the notice "Summit Viewer isn't installed" and opens nothing. Offer to install it too.
+   - The `summit-viewer` package, to open files. Without it the tree, menu and history all work, but a click on a viewable file shows the notice "The Viewer isn't installed" and opens nothing. Offer to install it too.
    - `git`, `sh`, `open` and `pbcopy` (all on macOS), and a `trash` command for Move to Trash (`/usr/bin/trash` on recent macOS). Without `trash`, Move to Trash shows "Can't move … to the Trash".
    - Tell the person before adding: the panel runs programs (`sh`, `git`, `open`, `pbcopy`, `trash`). It changes files in the folder it shows only when they ask it to (paste, move, rename, delete, trash, restore, add to `.gitignore`). It reads and removes request files in `~/.config/herdr-app/data/open/`. It reaches no network.
 4. **Place the panel.** Every mod has `"place": "none"`, so nothing shows up by itself. Check which layout is shown (`herdr-app status`, field `layout`):
@@ -133,7 +133,7 @@ For the installing agent. macOS only.
 - Click a folder to open it. Click it again to close it and every folder inside it.
 - Click a file to select it and open it:
   - **HTML, PDF, Office, iWork, fonts, archives, audio and video** (`html htm pdf doc docx xls xlsx xlsm ppt pptx key pages numbers odt ods odp rtf woff woff2 ttf otf zip gz tgz dmg mp3 mp4 mov wav m4a avi`) open in their macOS app with `open`. If the file is on another machine, a warning "Can't open here" appears instead.
-  - **Everything else** goes to the Viewer. If the focused tab already has a `summit-viewer` pane, that pane gets the file and the keyboard. Otherwise a viewer pane splits in on the right. Without the Viewer installed, the notice "Summit Viewer isn't installed" appears and nothing opens.
+  - **Everything else** goes to the Viewer. If the focused tab already has a `summit-viewer` pane, that pane gets the file and the keyboard. Otherwise a viewer pane splits in on the right. Without the Viewer installed, the notice "The Viewer isn't installed" appears and nothing opens.
 - Cmd-click (or Ctrl-click) adds a row to the selection or takes it out. Shift-click selects every row from the last clicked one.
 - The dotfiles pill hides or shows every name starting with a dot. The choice is kept.
 - Right-click a row for its menu. Right-click empty space for the menu of the shown folder itself, which has no Cut, Copy, Rename or Delete.
@@ -279,7 +279,7 @@ For the installing agent. macOS only.
   - an edited file is yellow with `M`, a new one green with `U`, and their folders take the colour.
 - Switching to another space shows its folder. Switching back shows the first folder with the same subfolders open.
 - The pill hides `.env` and other dot-names, and shows them again.
-- With summit-viewer installed, clicking `README.md` splits a viewer in on the right. A second file reuses it. Without summit-viewer, the notice "Summit Viewer isn't installed" appears and nothing opens. A PDF opens in its app either way.
+- With summit-viewer installed, clicking `README.md` splits a viewer in on the right. A second file reuses it. Without summit-viewer, the notice "The Viewer isn't installed" appears and nothing opens. A PDF opens in its app either way.
 - Copy a file, then Paste on a folder: the file is copied there. A second Paste makes "‹name› copy.‹ext›". Cut and Paste moves the file and empties the clipboard.
 - New File `notes/today.md` makes the folder and the file and opens the folder. Rename and Delete ask first in the dialog, then act.
 - View History on a file with commits shows them newest first, with uncommitted edits on top. Clicking a commit shows its diff. Restore asks, then puts the file back. A folder's history has no Restore.

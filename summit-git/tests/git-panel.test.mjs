@@ -3,7 +3,7 @@
 // nothing opens), the list following new changes, and Commit… committing for real.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { world, reset, installed, mount, find, textOf } from "../../harness/fake/index.mjs";
+import { world, reset, installed, mount, find, textOf, fireTimers } from "../../harness/fake/index.mjs";
 import { repo, git, write, until } from "./repo.mjs";
 
 const MOD = new URL("../mods/summit-git/main.js", import.meta.url);
@@ -109,7 +109,7 @@ test("without the Viewer, a file click says so and opens nothing", async () => {
   assert.equal(splits().length, 0);
   assert.equal(world.shared["summit-viewer.open"], undefined);
   const notice = world.notifications.at(-1);
-  assert.equal(notice?.title, "Summit Viewer isn't installed");
+  assert.equal(notice?.title, "The Viewer isn't installed");
   assert.equal(notice.level, "warning");
 });
 
@@ -184,4 +184,11 @@ test("after a commit the panel shows it on top and the uncommitted row is gone",
   s.graph.refresh(s.view.cx); // as every copy does when the shared "changed" stamp moves
   await until(s.view, () => !/Uncommitted/.test(textOf(s.list())), "the uncommitted row to go");
   assert.match(textOf(s.list()), /Add notes.*second.*first/s);
+});
+
+test("a Git pane is named Git, not after the mod's folder", async () => {
+  const { view } = await panel();
+  world.panes.push({ pane: "pg", mod: "summit-git", tab: "t1", name: null });
+  view.render(); await fireTimers();
+  assert.deepEqual(world.runs.filter((r) => r.name === "pane.rename").map((r) => r.args), [{ pane: "pg", name: "Git" }]);
 });

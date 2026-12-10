@@ -3,7 +3,7 @@
 // a pane. Labels take double-clicks (checkout) and right-clicks (menus).
 import { div, svg, PathBuilder } from "gpui-kit";
 import { v_flex, h_flex, Scrollbar, v_virtual_list } from "gpui-base";
-import { spaces, panes, focused, layout, exec, watchFolder, readTextFile, theme, settings, props, shared, setShared, openOverlay, home, notify, knownAgents, updates, checking } from "herdr";
+import { spaces, panes, focused, layout, exec, watchFolder, readTextFile, theme, settings, props, shared, setShared, openOverlay, home, notify, knownAgents, updates, checking, run as runCommand } from "herdr";
 import { layoutLanes } from "./lanes.js";
 import { READ, STATUS, UNCOMMITTED, LABEL, logArgs, parseLog, parseStatus, withUncommitted, labelsOf, hitLabel,
   menuFor, menuHeight, fileArgs, joinFiles, diffArgs, diffRows } from "./git.js";
@@ -148,6 +148,17 @@ async function pool(items, limit, fn) {
 const depthSetting = () => depthOf(shared("summit-git.depth"));
 const tagsShown = () => shared("summit-git.tags") === true;
 
+
+// Herdr titles a mod pane by its folder name ("summit-git") unless the pane has a name. Each unnamed
+// Git pane is named "Git" once, after the draw; a name someone gave it stays.
+function nameOwnPanes(view, cx) {
+  if (checking()) return;
+  view.panesNamed ??= new Set();
+  const unnamed = panes().filter((p) => p.mod === "summit-git" && !p.name && !view.panesNamed.has(p.pane));
+  if (!unnamed.length) return;
+  for (const p of unnamed) view.panesNamed.add(p.pane);
+  cx.timer.after(1, () => { for (const p of unnamed) runCommand("pane.rename", { pane: p.pane, name: "Git" }); });
+}
 
 export class Graph {
   init(cx) {
@@ -935,6 +946,7 @@ export class Graph {
   }
 
   render(cx) {
+    nameOwnPanes(this, cx);
     if (this.key() !== this.context) this.refresh(cx);
     const changed = shared("summit-git.changed");
     const savedCols = shared("summit-git.columns"), seen = JSON.stringify(savedCols ?? null);

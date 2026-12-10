@@ -183,7 +183,7 @@ export default class GoToFile extends View {
     if (!on && EXTERNAL.has(extension(file))) { exec("open", [file]).catch(() => null); return; }
     const existing = tab && panes().find((p) => p.mod === "summit-viewer" && p.tab === tab);
     if (!existing && !this.hasViewer) {
-      notify({ title: "Summit Viewer isn't installed", body: `Go to File opens ${base(file)} in the Viewer, from the summit-viewer package. Install it to open files here.`, level: "warning" });
+      notify({ title: "The Viewer isn't installed", body: `Go to File opens ${base(file)} in the Viewer. Install the Viewer to open files here.`, level: "warning" });
       return;
     }
     if (existing) {

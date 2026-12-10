@@ -586,7 +586,7 @@ export default class Files extends View {
     const tab = focused()?.tab ?? null;
     const existing = tab && panes().find(p => p.mod === "summit-viewer" && p.tab === tab);
     if (!existing && !(await viewerInstalled())) {
-      notify({ title: "Summit Viewer isn't installed", body: `Files opens ${file.split("/").pop()} in the Viewer, from the summit-viewer package. Install it to open files here.`, level: "warning" });
+      notify({ title: "The Viewer isn't installed", body: `Files opens ${file.split("/").pop()} in the Viewer. Install the Viewer to open files here.`, level: "warning" });
       return;
     }
     if (existing) {

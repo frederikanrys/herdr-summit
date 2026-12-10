@@ -22,7 +22,7 @@
 // highlights them; a diff highlights the lines and scrolls to them.
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar, v_virtual_list, InputState, Input, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
-import { props, shared, setShared, run, theme, settings, readTextFile, writeTextFile, watchFolder, exec, window, checking, appHome, notify, nextCommand, layout } from "herdr";
+import { props, shared, setShared, run, theme, settings, readTextFile, writeTextFile, watchFolder, exec, window, checking, appHome, notify, nextCommand, layout, panes } from "herdr";
 import { diffRows, findIn, blocksOf, prepareMarkdown } from "./text.js";
 
 const dirname = (p) => p.replace(/[\\/][^\\/]*$/, "") || "/";
@@ -77,6 +77,17 @@ function showFilesPanel() {
   if (!hasNode(tree, "panel") || !hasNode(tree, "panel-body")) return;
   run("layout.select", { stack: "panel-body", child: "files" });
   run("layout.show", { id: "panel" });
+}
+
+// Herdr titles a mod pane by its folder name ("summit-viewer") unless the pane has a name. Each unnamed
+// pane of this mod is named "Viewer" once, after the draw; a name someone gave it stays.
+function nameOwnPanes(view, cx, mod, name) {
+  if (checking()) return;
+  view.panesNamed ??= new Set();
+  const unnamed = panes().filter((p) => p.mod === mod && !p.name && !view.panesNamed.has(p.pane));
+  if (!unnamed.length) return;
+  for (const p of unnamed) view.panesNamed.add(p.pane);
+  cx.timer.after(1, () => { for (const p of unnamed) run("pane.rename", { pane: p.pane, name }); });
 }
 
 export default class Viewer extends View {
@@ -713,12 +724,16 @@ export default class Viewer extends View {
   }
 
   render(cx) {
+    nameOwnPanes(this, cx, "summit-viewer", "Viewer");
     this.takeRequest(cx);
     this.published(cx);
     const t = theme();
     const button = (id, label, onClick, primary = false) => div().id(id).flex_none().px(8).py(2).rounded(6).cursor_pointer()
       .text_size(12).text_color(primary ? t.solid_foreground : t.muted).bg(primary ? t.solid : t.chrome).hover((s) => s.opacity(0.85))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(label);
+    const iconButton = (id, icon, tip, onClick) => div().id(id).flex_none().size(24).flex().items_center().justify_center().rounded(6).cursor_pointer()
+      .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
+      .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(svg(`mods/summit-viewer/${icon}`).size(14));
     const renderable = this.kind === "markdown" || this.kind === "html", editing = Boolean(this.draft), dirty = this.dirty();
     const notice = editing ? this.notice(t, button) : null;
 
@@ -740,7 +755,8 @@ export default class Viewer extends View {
         .when(this.history.length > 0, (el) => el.child(button("viewer-back", "←", (cx) => this.back(cx))))
         .child(h_flex().flex_1().min_w(0).gap(6).items_center()
           // The name keeps its room (up to 60%); a diff's badge and title give way first.
-          .child(div().min_w(0).flex_shrink_0().max_w("60%").truncate().font_semibold().text_size(13).child(this.file ? basename(this.file) : "Viewer"))
+          // A diff's name keeps up to 60% (its title gives way first); a file's name has the whole room.
+          .child(div().min_w(0).flex_shrink_0().when(Boolean(this.diff), (el) => el.max_w("60%")).truncate().font_semibold().text_size(13).child(this.file ? basename(this.file) : "Viewer"))
           .when(Boolean(this.diff), (el) => el.child(div().flex_none().px(5).rounded(4).bg(t.raised).text_size(11).text_color(t.muted).child("Diff"))
             .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.dim).tooltip(this.diff.title ?? "").child(this.diff.title ?? "")))
           .when(dirty, (el) => el.child(div().flex_none().text_size(12).text_color(t.ansi3).child("●"))))
@@ -752,8 +768,9 @@ export default class Viewer extends View {
         // A diff's own file, in this pane (Back returns to the diff).
         .when(Boolean(this.diff) && !this.diff.untracked, (el) => el.child(button("viewer-file", "File", (cx) => this.go(this.file, this.on, cx, true))))
         // Finder: macOS only (open -R selects the file in a Finder window).
-        .when(Boolean(this.file) && !this.on && window()?.platform === "macos", (el) => el.child(button("viewer-finder", "Finder", () => exec("open", ["-R", this.file]).catch(() => {}))))
-        .when(Boolean(this.file) && !this.on, (el) => el.child(button("viewer-open", "Open", () => openExternally(this.file)))))
+        // Icons, so the file's name keeps its room in a narrow pane.
+        .when(Boolean(this.file) && !this.on && window()?.platform === "macos", (el) => el.child(iconButton("viewer-finder", "finder.svg", "Show in Finder", () => exec("open", ["-R", this.file]).catch(() => {}))))
+        .when(Boolean(this.file) && !this.on, (el) => el.child(iconButton("viewer-open", "open.svg", "Open in its app", () => openExternally(this.file)))))
       .when(Boolean(notice), (el) => el.child(notice))
       .when(this.finding, (el) => el.child(this.findBar(t)))
       .child(this.body(t));

@@ -22,6 +22,7 @@ For the installing agent:
 
 Top to bottom, in Herdr's theme colours, on the theme's `background` with a 1px `border` and the corner radius of the layout's pane frame. Text is 12.5px in the UI font; hashes and labels use the terminal font (JetBrains Mono when none is set).
 
+- **As a pane** (opened with `pane.split`), Herdr's pane header reads "Git": the panel names each unnamed Git pane so, not after its folder `summit-git`. A name the person gives a pane stays.
 - **Header, 42px.** "Git" in 13px semibold. Beside it, a pill with the current branch (branch icon), or "detached at 1a2b3c4d" (commit icon), in `accent` on an `accent` tint. On the right, small icon buttons: Fetch (only when the repository has remotes; it reads "Fetching…" while it runs) and Refresh.
 - **Toolbar, 34px.** A two-part switch, **All branches** | **Current**, and a **Remotes** checkbox. Both start on All branches and Remotes on.
 - **Column headings, 24px, 11px `dim`.** Graph, Description, Date. When the panel is 600px or wider, Author and Commit too. Each column edge is a drag handle.
@@ -61,7 +62,7 @@ Top to bottom, in Herdr's theme colours, on the theme's `background` with a 1px 
 - Drag a column edge to resize it; double-click it to reset. Drag the details strip's grip to set its height; double-click for the automatic height. Widths and height are shared by every copy of the panel and kept across restarts.
 - Esc closes the repository list dropdown, then the details, then goes back to the Manygit list.
 
-**Files and diffs.** Clicking a file in the details opens its diff in the Summit Viewer, in the tab you're in. If that tab has a Viewer pane already, the diff goes there and that pane takes the focus. Otherwise a Viewer pane splits to the right. An uncommitted file's diff is against HEAD and follows the file as it changes; a new (untracked) file opens as its text. A commit's file diff is against the commit's first parent. Without summit-viewer, a warning toast says "Summit Viewer isn't installed" and nothing opens.
+**Files and diffs.** Clicking a file in the details opens its diff in the Summit Viewer, in the tab you're in. If that tab has a Viewer pane already, the diff goes there and that pane takes the focus. Otherwise a Viewer pane splits to the right. An uncommitted file's diff is against HEAD and follows the file as it changes; a new (untracked) file opens as its text. A commit's file diff is against the commit's first parent. Without summit-viewer, a warning toast says "The Viewer isn't installed" and nothing opens.
 
 **Menus.** Up and Down move, Enter chooses, Esc closes. An action with no dialog runs from the menu: its row reads "Working…" until git is done.
 - **A commit:** Add tag…, Create branch… · Checkout…, Cherry pick…, Revert… · Merge into *current*…, Rebase *current* on this commit…, Reset *current* to this commit… · Copy commit hash, Copy commit subject. On HEAD's own commit, Checkout, Cherry pick, Merge and Rebase are left out.
@@ -147,6 +148,6 @@ Other files:
 - Clicking that row lists the file; clicking the file opens its diff in a Viewer pane to the right. A second file goes to the same Viewer.
 - Commit… on that row opens the dialog; a message and Commit commit for real, and the panel then shows the commit on top with no uncommitted row. An empty message keeps the dialog open with "Message is empty."
 - Right-clicking a commit, a branch label and the uncommitted row each opens its own menu; Create branch… makes a branch that shows as a label.
-- Without summit-viewer, a file click shows "Summit Viewer isn't installed" and opens nothing.
+- Without summit-viewer, a file click shows "The Viewer isn't installed" and opens nothing.
 - In a folder holding repositories, the panel shows Manygit's list; a row opens its graph and "‹ Manygit" goes back.
-- The package's tests pass: `harness/test summit-git` from the repo root. The unit tests (`tests/git-graph.test.mjs`, `tests/git-panel.test.mjs`) run the real `main.js` on the fake Herdr against real temporary repositories (16 tests). `tests/live.sh` runs the panel in a private Herdr with summit-viewer: diffs open and are reused, the list follows a new file, Commit… opens its dialog, and a commit empties the list.
+- The package's tests pass: `harness/test summit-git` from the repo root. The unit tests (`tests/git-graph.test.mjs`, `tests/git-panel.test.mjs`) run the real `main.js` on the fake Herdr against real temporary repositories. `tests/live.sh` runs the panel in a private Herdr with summit-viewer: diffs open and are reused, the list follows a new file, Commit… opens its dialog, and a commit empties the list.

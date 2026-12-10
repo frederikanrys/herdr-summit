@@ -35,7 +35,7 @@ A dialog, 900 × 660 px, in Herdr's dialog frame on the theme's `popover` color.
 - **Opening.** Enter (or a double-click) closes the dialog and opens the selected match:
   - If the tab already has a Viewer pane, that Viewer shows the file at that line and finds the search there, and gets the focus.
   - Otherwise a new Viewer pane splits to the right of the focused pane, at that line, with the search in its find bar.
-  - If the Viewer isn't installed (and none is in the tab), nothing opens. A warning notice says "Summit Viewer isn't installed": "Find in Files opens README.md in the Viewer, from the summit-viewer package. Install it to open matches here."
+  - If the Viewer isn't installed (and none is in the tab), nothing opens. A warning notice says "The Viewer isn't installed": "Find in Files opens README.md in the Viewer. Install the Viewer to open matches here."
 - **Closing.** Esc closes the dialog. ⌘⇧F again also closes it (`mod.open` toggles).
 - **What it remembers.** The last search text and Cc. Next time the dialog opens with that text selected, so typing replaces it, and it searches it again right away. They live in Herdr's shared state, so they survive a restart. "Include hidden files" is not remembered.
 
@@ -86,7 +86,7 @@ Run `harness/test summit-find-in-files` (unit tests with the fake Herdr in `harn
   - the preview shows the selected match's file around its line;
   - Enter splits a Viewer to the right at the match's line, with the search as `find`, and the dialog closes;
   - a Viewer already in the tab gets `summit-viewer.open` and the focus, and no new pane opens;
-  - without the Viewer, Enter shows "Summit Viewer isn't installed" and runs nothing;
+  - without the Viewer, Enter shows "The Viewer isn't installed" and runs nothing;
   - the last search and Cc come back the next time the dialog opens.
 - `tests/live.sh`, in a private Herdr with Find in Files and the Viewer installed: searches in a repo (hidden files off and on, match case) and in a plain folder find and draw the right number of rows without errors; the dialog closes; Enter on a match closes it and a Viewer pane opens beside the terminal with the focus.
 - `herdr-app check ~/.config/herdr-app/mods/summit-find-in-files` passes.
