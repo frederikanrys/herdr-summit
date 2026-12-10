@@ -4,7 +4,16 @@ import { element } from "./gpui-kit.mjs";
 
 export const v_flex = () => element("v_flex");
 export const h_flex = () => element("h_flex");
-export const v_virtual_list = (...args) => element("v_virtual_list", { args });
+// A virtual list draws its rows at once (up to 500), so tests can read them, under the list's own id.
+// Rows can't hold handlers: the list takes their clicks (trigger(listId, "on_item_click", rowKey)).
+// Its draw callback gets a cx that does nothing: what it starts (loading more) doesn't run.
+const quiet = { spawn() {}, notify() {}, timer: { after() {}, every() {} } };
+export const v_virtual_list = (...args) => {
+  const [id, count, , , draw] = args;
+  const list = element("v_virtual_list", { args }).id(id);
+  if (typeof draw === "function") list.children(draw({ start: 0, end: Math.min(count, 500) }, quiet));
+  return list;
+};
 
 // Unknown methods on a state or handle are no-ops, so a mod calling something new doesn't break.
 function lenient(obj) {

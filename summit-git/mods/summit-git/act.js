@@ -1,4 +1,4 @@
-import { exec, notify, setShared, openOverlay, run, focused, panes } from "herdr";
+import { exec, notify, setShared, openOverlay, run, focused, panes, readTextFile, appHome } from "herdr";
 import { dialogFor, dialogHeight, doneText } from "./git.js";
 import { executeAction } from "./execute.js";
 
@@ -35,8 +35,14 @@ export function openDialog(action, ctx) {
 // summit-git: a changed file's diff opens in the viewer pane beside the terminals, the pane
 // the Files panel opens files in (one per tab, reused). `diff`: { root, on, path, args, untracked,
 // title, live }; the viewer runs `git <args>` in root itself, and follows a live (uncommitted) one.
-export function openInViewer(diff) {
+// The viewer is its own package: without it, a notice and nothing opens (false).
+export async function openInViewer(diff) {
   const tab = focused()?.tab ?? null;
+  const viewer = await readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).catch(() => null);
+  if (!viewer) {
+    notify({ title: "Summit Viewer isn't installed", body: `The Git panel opens ${diff.path.split("/").pop()}'s diff in the Viewer, from the summit-viewer package. Install it to see diffs here.`, level: "warning" });
+    return false;
+  }
   const existing = tab && panes().find((p) => p.mod === "summit-viewer" && p.tab === tab);
   if (existing) {
     setShared("summit-viewer.open", { tab, diff, at: Date.now() });
@@ -44,4 +50,5 @@ export function openInViewer(diff) {
   } else {
     run("pane.split", { direction: "right", mod: "summit-viewer", props: { diff, tab } });
   }
+  return true;
 }
