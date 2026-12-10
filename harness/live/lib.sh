@@ -27,10 +27,12 @@ same() { [ "$2" = "$3" ] && ok "$1" || bad "$1: got '$2', expected '$3'"; }
 # What a mod wrote to data/smoke-state/<name>.json in the private home (its test hook), read with
 # a python expression over d; "" when it isn't there.
 state() { local f="$HERDR_APP_HOME/data/smoke-state/$1.json"; [ -f "$f" ] && json "$2" < "$f" || echo ""; }
-# Waits (up to 8 s) for a state file to hold a value: expect <what> <state file> <expr> <expected>
+# Waits (up to 8 s) for a state file to hold a value: expect <what> <state file> <expr> <expected>.
+# Makes the window draw while it waits: in the background macOS may not draw it, and mods write
+# what they drew from the frame that draws it.
 expect() {
   local i=0 v; v=$(state "$2" "$3")
-  while [ "$v" != "$4" ] && [ $i -lt 16 ]; do sleep 0.5; i=$((i + 1)); v=$(state "$2" "$3"); done
+  while [ "$v" != "$4" ] && [ $i -lt 16 ]; do draw; sleep 0.5; i=$((i + 1)); v=$(state "$2" "$3"); done
   same "$1" "$v" "$4"
 }
 # The private app's errors from files and mods, one per line.
@@ -41,8 +43,20 @@ noerr() {
   local now; now=$(errors)
   [ "$now" = "$LIVE_ERRORS" ] && ok "$1" || bad "$1: $(printf '%s\n' "$now" | grep -vxF "$LIVE_ERRORS" | head -3)"
 }
+# Whether a mod's overlay is open; opens or closes it (mod.open toggles) and waits until it is.
+overlay_open() { [ "$(herdr-app status | json "'$1' in (d.get('overlays') or [])")" = True ]; }
+open_mod() {
+  local i=0; overlay_open "$1" || herdr-app do mod.open --name "$1" >/dev/null
+  while ! overlay_open "$1" && [ $i -lt 20 ]; do sleep 0.25; i=$((i + 1)); done
+}
+close_mod() {
+  local i=0; overlay_open "$1" && herdr-app do mod.open --name "$1" >/dev/null
+  while overlay_open "$1" && [ $i -lt 20 ]; do sleep 0.25; i=$((i + 1)); done
+}
 # A screenshot of the private window (its last frame; taking it also makes the app draw).
 shot() { herdr-app shot "$ART/$1.png" >/dev/null 2>&1 || true; }
+# Makes the private window draw a frame (by taking a screenshot nobody keeps).
+draw() { herdr-app shot "$LIVE_BASE/draw.png" >/dev/null 2>&1 || true; }
 
 start_herdr() {
   local app bundle real

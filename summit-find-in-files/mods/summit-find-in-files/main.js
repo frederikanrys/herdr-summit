@@ -3,11 +3,12 @@
 // grep outside a repo), leaving out hidden files and folders (.claude/, .gitignore…) unless
 // "Include hidden files" is ticked (off each time it opens). Each matching line is listed with the file and line on the right; below,
 // the selected file around that line. ↑/↓ choose, Enter opens it in the tab's viewer at that
-// line, Esc closes. Cc: match case. The last search and Cc are kept for next time.
+// line (mod summit-viewer, a package Find in Files needs: without it, a notice and nothing opens),
+// Esc closes. Cc: match case. The last search and Cc are kept for next time.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, theme, settings, focused, panes, spaces, exec, readTextFile, shared, setShared, run, checking, appHome } from "herdr";
+import { props, closeOverlay, theme, settings, focused, panes, spaces, exec, readTextFile, shared, setShared, run, checking, appHome, notify } from "herdr";
 import { spans, parseResults, searchScript } from "./search.js";
 
 const LIMIT = 2000;      // matches read at most
@@ -71,31 +72,43 @@ export default class FindInFiles extends View {
     if (last) this.input.set_selected_range({ start: 0, end: last.length });
     if (checking() || !this.folder) return;
     cx.spawn(async (cx) => {
+      // Asked now, not on Enter: open() closes the dialog first, and closing cancels this copy's tasks.
+      // A missing file reads as empty, not as an error: only content counts.
+      this.hasViewer = await readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).then((t) => Boolean(t), () => false);
       const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: this.folder, on: this.on }).catch(() => null);
       this.root = top?.code === 0 ? top.stdout.trim() : this.folder;
       const home = await exec("sh", ["-c", "printf %s \"$HOME\""], { on: this.on }).catch(() => null);
       this.home = home?.stdout ?? null;
       const test = await this.takeTestQuery("summit-find-in-files");
       // Replaces what's in the field (a restored search): set_value alone adds to it.
-      if (test !== null) { this.smoke = true; this.hidden = test.hidden; this.input.set_selected_range({ start: 0, end: this.input.value().length }); this.input.replace(test.query); }
+      if (test !== null) { this.smoke = true; this.hidden = test.hidden; this.openFirst = test.open; if (test.case !== null) this.matchCase = test.case; this.input.set_selected_range({ start: 0, end: this.input.value().length }); this.input.replace(test.query); }
       if (this.input.value()) this.search(cx);
       cx.notify();
     });
   }
 
-  // tests/smoke.sh types through this: a query in data/smoke/<mod>.json, taken once (and deleted)
-  // if it's under half a minute old. Then the result is published as shared "smoke.<mod>": the
-  // matches found and the rows actually drawn, so an empty list is seen, not just an empty search.
+  // The live tests type through this: a query in data/smoke/<mod>.json ({query, hidden, case, open, at}),
+  // taken once (and deleted) if it's under half a minute old; `open` then opens the first match, as
+  // Enter does. The result goes to data/smoke-state/<mod>.json: the matches found and the rows
+  // actually drawn, so an empty list is seen, not just an empty search.
   async takeTestQuery(mod) {
     const file = `${appHome()}/data/smoke/${mod}.json`;
     const text = await readTextFile(file).catch(() => null);
     if (!text) return null;
     exec("rm", ["-f", file]).catch(() => null);
-    try { const t = JSON.parse(text); return Date.now() - t.at < 30000 ? { query: t.query, hidden: t.hidden === true } : null; } catch { return null; }
+    try { const t = JSON.parse(text); return Date.now() - t.at < 30000 ? { query: t.query, hidden: t.hidden === true, case: typeof t.case === "boolean" ? t.case : null, open: t.open === true } : null; } catch { return null; }
   }
 
+  // Written by the frame that draws the result (see render), so `drawn` is what's on screen.
   publishTest(cx, mod, result) {
-    if (this.smoke) cx.timer.after(1200, () => exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ ...result, drawn: this.drawn ?? 0 }), `${appHome()}/data/smoke-state/${mod}.json`]).catch(() => null));
+    if (this.smoke) { this.due = { mod, result }; cx.notify(); }
+  }
+
+  published(cx) {
+    if (!this.due) return;
+    const { mod, result } = this.due, drawn = this.drawn ?? 0;
+    this.due = null;
+    cx.timer.after(1, () => exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ ...result, drawn }), `${appHome()}/data/smoke-state/${mod}.json`]).catch(() => null));
   }
 
   remember() {
@@ -126,6 +139,7 @@ export default class FindInFiles extends View {
       this.sel = 0;
       this.showPreview(cx);
       this.publishTest(cx, "summit-find-in-files", { query, count: this.results.length });
+      if (this.openFirst) { this.openFirst = false; this.open(); }
       cx.notify();
     });
   }
@@ -160,6 +174,10 @@ export default class FindInFiles extends View {
     const file = `${this.root}/${hit.path}`, query = this.input.value(), tab = this.tab;
     closeOverlay(props()?.overlay);
     const existing = tab && panes().find((p) => p.mod === "summit-viewer" && p.tab === tab);
+    if (!existing && !this.hasViewer) {
+      notify({ title: "Summit Viewer isn't installed", body: `Find in Files opens ${base(file)} in the Viewer, from the summit-viewer package. Install it to open matches here.`, level: "warning" });
+      return;
+    }
     if (existing) {
       setShared("summit-viewer.open", { tab, file, on: this.on, at: Date.now(), line: hit.line, find: query });
       run("pane.focus", { pane: existing.pane });
@@ -168,9 +186,11 @@ export default class FindInFiles extends View {
     }
   }
 
-  render() {
+  render(cx) {
     const t = theme(), mono = settings().font_family ?? "JetBrains Mono";
     const query = this.input.value(), shown = this.results.slice(0, SHOWN), mark = t.ansi3 + "66";
+    this.drawn = shown.length;
+    this.published(cx);
     const count = !query ? "" : this.searching && !this.results.length ? "Searching…" : this.error ? this.error
       : !this.results.length ? "No matches" : `${this.results.length}${this.more ? "+" : ""} matches in ${this.files}${this.more ? "+" : ""} files`;
     const where = this.root ? tilde(this.root, this.home) : this.folder ? "…" : "No folder: focus a terminal first";
@@ -230,7 +250,7 @@ export default class FindInFiles extends View {
           this.seq++; this.search(cx); this.input.focus(); cx.notify();
         })))
       .child(v_flex().id("fif-results").h(230).flex_none().mx(8).overflow_y_scrollbar().track_scroll(this.scroll)
-        .children(shown.map((hit, i) => { this.drawn = i + 1; return row(hit, i); })))
+        .children(shown.map(row)))
       .when(this.results.length > SHOWN, (el) => el.child(div().flex_none().px(18).py(2).text_size(11).text_color(t.dim).child(`Showing the first ${SHOWN}; type more to narrow it down.`)))
       .child(h_flex().h(32).flex_none().px(16).gap(8).items_center().border_t(1).border_b(1).border_color(t.border).mt(6)
         .when(Boolean(p), (el) => el.child(div().flex_none().font_semibold().child(base(p.hit.path)))

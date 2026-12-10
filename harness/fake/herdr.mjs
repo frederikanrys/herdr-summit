@@ -1,6 +1,7 @@
 // A stand-in for Herdr's "herdr" module, reading and writing the fake world (world.mjs). Every
 // function Herdr declares in herdr.d.ts exists here; the ones a test has no use for return an empty
 // or harmless value.
+import { readFileSync } from "node:fs";
 import { world } from "./world.mjs";
 
 const pending = () => { const p = new Promise(() => {}); p.cancel = () => {}; return p; };
@@ -61,9 +62,12 @@ export async function exec(cmd, args = [], options = {}) {
   return (world.exec && (await world.exec(cmd, args, options))) ?? { code: 0, stdout: "", stderr: "" };
 }
 export const hc = (args) => exec("hc", args);
-// As in Herdr: a file that isn't there comes back empty (null), not as an error.
+// As in Herdr: a file that isn't there comes back empty (null), not as an error. With
+// world.realFiles (realFiles()), files under those folders are read from disk.
 export async function readTextFile(path) {
-  return path in world.files ? world.files[path] : null;
+  if (path in world.files) return world.files[path];
+  if (world.realFiles.some((dir) => path.startsWith(dir + "/"))) { try { return readFileSync(path, "utf8"); } catch { return null; } }
+  return null;
 }
 export async function writeTextFile(path, text) { world.written[path] = text; world.files[path] = text; }
 export const watchFolder = () => pending();

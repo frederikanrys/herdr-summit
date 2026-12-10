@@ -23,6 +23,7 @@ test("Follow asks Files to reveal the file", async () => {
 - **`world`** (`fake/world.mjs`) is what the mod sees and does: `props`, `shared`, `files`, `spaces`, `panes`, `settings`, `window`, `exec` (a handler for programs; every program succeeds silently without one), and what it did: `runs` (commands), `execs`, `overlays`, `notifications`, `written`. `reset()` gives each test a fresh one.
 - **`mount(url, props)`** creates the view, runs its `init`, lets its tasks run, and returns `render()`, `click(id, modifiers)`, `trigger(id, "on_mouse_down:right", event)` (any recorded handler) and `settle()`.
 - **Time:** `cx.sleep` waits one event-loop turn; `cx.timer` only records, and `fireTimers()` runs the one-shot timers set so far.
+- **Real files:** `realFiles(dir)` makes `readTextFile` read the files under `dir` from disk.
 - **Real programs:** `realPrograms(["sh", "git"])` makes those really run in their `cwd`, for a test on a temporary folder or repo (Files lists folders and pastes with `sh`). A shell script naming `open`, `trash` or `pbcopy` never runs (nor those programs), so tests can't touch the desktop or the clipboard.
 - **Elements record** their id, text, children and handlers (`fake/gpui-kit.mjs`): `find(tree, id)` finds one, `textOf(el)` reads its text. Styling calls are recorded too, in `nodeOf(el).calls`, but tests should check what a person sees (text, which buttons exist, what a click does), not styles.
 - **Closing ends a view's tasks**, as in Herdr: after a view closes its own overlay (`props().overlay`), what it does in that same turn happens, and a `run`, `notify`, `setShared` or `openOverlay` after an `await` becomes a test error (the live test of Go to File found this).
@@ -49,6 +50,8 @@ finish
 - It starts in the background. If its window doesn't answer within 15 s it's started again in the foreground (it comes to the front once); `LIVE_FOREGROUND=1` does that from the start.
 - Paths stay short (`/tmp/sl.XXXX`): the core's socket lives under the private state folder, and macOS allows 103 bytes for a socket path.
 - Since herdr-core 0.1.23 a new space may not get the focus: `open_space` selects it and waits.
+- macOS may not draw a window in the background, so `expect` makes it draw (a screenshot) while it waits, and mods write their test state from the frame that draws it.
+- `open_mod <mod>` / `close_mod <mod>` open or close a mod's dialog and wait until it is (`mod.open` toggles, so a toggle that hasn't landed yet would flip the next one).
 - What a script can't do: type, hover, drag or select. Check behaviour through `herdr-app do`, state files and screenshots.
 
 ## `sync` and `test`

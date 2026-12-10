@@ -137,8 +137,16 @@ export default class GoToFile extends View {
     try { const t = JSON.parse(text); return Date.now() - t.at < 30000 ? { query: t.query, hidden: t.hidden === true, open: t.open === true } : null; } catch { return null; }
   }
 
+  // Written by the frame that draws the result (see render), so `drawn` is what's on screen.
   publishTest(cx, mod, result) {
-    if (this.smoke) cx.timer.after(1200, () => exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ ...result, drawn: this.drawn ?? 0 }), `${appHome()}/data/smoke-state/${mod}.json`]).catch(() => null));
+    if (this.smoke) { this.due = { mod, result }; cx.notify(); }
+  }
+
+  published(cx) {
+    if (!this.due) return;
+    const { mod, result } = this.due, drawn = this.drawn ?? 0;
+    this.due = null;
+    cx.timer.after(1, () => exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ ...result, drawn }), `${appHome()}/data/smoke-state/${mod}.json`]).catch(() => null));
   }
 
   // The rows to show: the matches; empty, the recently opened ones here.
@@ -175,10 +183,10 @@ export default class GoToFile extends View {
     }
   }
 
-  render() {
+  render(cx) {
     const t = theme();
     const rows = this.rows(), shown = rows.slice(0, SHOWN), q = this.input.value().trim();
-    if (this.shownFor) this.drawn = shown.length;
+    if (this.shownFor) { this.drawn = shown.length; this.published(cx); }
     const repo = this.root ? base(this.root) : "";
     if (this.sel >= shown.length) this.sel = 0;
     const name = (row) => {

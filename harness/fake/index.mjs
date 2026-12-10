@@ -78,6 +78,9 @@ export function realPrograms(names, never = ["open", "trash", "pbcopy"]) {
   };
 }
 
+// Makes readTextFile read the files under these folders from disk (a test's temporary folder).
+export function realFiles(...dirs) { world.realFiles.push(...dirs); }
+
 export async function mount(url, props = null) {
   world.props = props; world.closed = false;
   const { default: View } = await import(url);

@@ -10,6 +10,7 @@ function fresh() {
     shared: {},             // shared(key) / setShared(key, value)
     files: {},              // path -> text, for readTextFile (and mod.json files: installed mods)
     written: {},            // path -> text, from writeTextFile
+    realFiles: [],          // folders whose files readTextFile reads from disk (realFiles())
     home: HOME,
     checking: false,        // what checking() returns
     spaces: [], panes: [], agents: [], machines: [], terminals: [], focused: null,
