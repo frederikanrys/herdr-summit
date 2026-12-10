@@ -120,3 +120,15 @@ test("a PDF opens in its app, Viewer or not", async () => {
   assert.deepEqual(world.execs.filter((e) => e.cmd === "open").map((e) => e.args), [[`${dir}/report.pdf`]]);
   assert.equal(world.notifications.length, 0);
 });
+
+test("outside a test Files writes nothing for scripts; with data/smoke/summit-files.on it writes what it shows", async () => {
+  const { existsSync, readFileSync } = await import("node:fs");
+  const { view } = await panel({ "README.md": "x\n" });
+  fireTimers(); view.render(); fireTimers(); await view.settle();
+  const state = `${world.home}/data/smoke-state/summit-files.json`;
+  assert.equal(existsSync(state), false);
+  world.files[`${world.home}/data/smoke/summit-files.on`] = "on";
+  const again = await mount(MOD, null);
+  await until(again, () => { fireTimers(); return existsSync(state); }, "the state file");
+  assert.deepEqual(JSON.parse(readFileSync(state, "utf8")).rows, ["README.md"]);
+});

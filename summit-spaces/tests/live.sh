@@ -3,13 +3,12 @@
 # small layout of its own (Spaces as the sidebar, the tab beside it): groups made, renamed, filled,
 # reordered, closed and deleted, Herdr's order following them, and showing a space opening its group.
 # A script can't right-click or drag: the group actions go through data/smoke/summit-spaces.json
-# (the panel takes them when data/smoke/summit-spaces.on is there as it starts).
+# (harness/live turns its test hooks on).
 ART=${ART:-${TMPDIR:-/tmp}/summit-live/summit-spaces}
 . "$(dirname "$0")/../../harness/live/lib.sh"
 
 start_herdr summit-spaces
 mkdir -p "$HERDR_APP_HOME/data/smoke" "$HERDR_APP_HOME/layouts"
-echo on > "$HERDR_APP_HOME/data/smoke/summit-spaces.on"   # with content: an empty file reads as missing
 cat > "$HERDR_APP_HOME/layouts/spaces-live.json" <<'JSON'
 { "id": "root", "type": "row", "title": "Spaces live test", "divider": { "width": 1, "color": "border" },
   "children": [

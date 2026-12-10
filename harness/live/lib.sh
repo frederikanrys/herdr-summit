@@ -80,6 +80,10 @@ start_herdr() {
   real=$(python3 -I -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$app")
   bundle=${real%/Contents/MacOS/*}
   printf '{"last_run": "%s", "presented": []}\n' "$(plutil -extract CFBundleShortVersionString raw "$bundle/Contents/Info.plist" 2>/dev/null)" > "$HERDR_APP_HOME/update-notes.json"
+  # Every mod under test with its test hooks on (data/smoke/<mod>.on, not empty): they take requests
+  # from scripts and write what they show to data/smoke-state/. Outside a test they don't.
+  mkdir -p "$HERDR_APP_HOME/data/smoke"
+  for p in "$@"; do for m in "$LIVE_REPO/$p"/mods/*/; do [ -d "$m" ] && echo on > "$HERDR_APP_HOME/data/smoke/$(basename "$m").on"; done; done
   sh "$LIVE_REPO/harness/sync" "$@" >/dev/null || exit 1
 
   hc server start >/dev/null 2>&1

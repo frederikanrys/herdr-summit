@@ -603,7 +603,9 @@ export default class Files extends View {
   // - action.json {action, file, dir, at}: a right-click menu action on the row of that absolute path
   //   (copy, cut, paste, …; new-file, rename and the like with `name`, as the dialog hands them back).
   //   The live tests drive the menu through it, since a script can't click. The first copy takes it,
-  //   and drops it unless the path is in the folder it shows.
+  //   and drops it unless the path is in the folder it shows. Only in a test: when the file
+  //   data/smoke/summit-files.on is there (not empty) as the panel starts; then it also writes what
+  //   it shows (publish).
   listen(cx) {
     const dir = `${appHome()}/data/open`;
     const take = async (name) => {
@@ -614,7 +616,7 @@ export default class Files extends View {
     const claim = async (cx) => {
       const open = await take("request");
       if (open?.file) await this.openFile(open.file, null);
-      const act = this.root && !this.on ? await take("action") : null;
+      const act = this.testing && this.root && !this.on ? await take("action") : null;
       if (act?.action && (act.file === this.root || act.file?.startsWith(this.root + "/"))) {
         const path = act.file === this.root ? "" : act.file.slice(this.root.length + 1);
         this.publishAfter = true;
@@ -624,6 +626,7 @@ export default class Files extends View {
       }
     };
     cx.spawn(async (cx) => {
+      if (await readTextFile(`${appHome()}/data/smoke/summit-files.on`).catch(() => null)) { this.testing = true; this.publishDue = true; cx.notify(); }
       await claim(cx);
       for (;;) {
         try { await watchFolder(dir); } catch { return; } // the script falls back on its own
@@ -636,7 +639,7 @@ export default class Files extends View {
   // file: shared.json is saved in the background, too late for a test). Written when the folder
   // changes, when a reveal is drawn and after an action from data/open/action.json: rare, not per frame.
   publish() {
-    if (checking()) return;
+    if (checking() || !this.testing) return;
     const clip = shared("summit-files.clipboard");
     const state = { cwd: this.root ?? null, rows: this.order.map(r => r.path), selected: [...this.sel], revealed: this.revealed,
       clipboard: clip ? { mode: clip.mode, name: clip.name } : null, at: Date.now() };

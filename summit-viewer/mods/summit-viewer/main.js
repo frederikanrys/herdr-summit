@@ -77,6 +77,11 @@ export default class Viewer extends View {
     // a new pane shows what it was opened with.
     this.seen = Date.now();
     this.history = [];
+    // In a live test (data/smoke/summit-viewer.on there, not empty) it writes what it asked Files to
+    // reveal to data/smoke-state/reveal.json.
+    this.testing = checking() ? Promise.resolve(false) : readTextFile(`${appHome()}/data/smoke/summit-viewer.on`).then(Boolean, () => false);
+    // And what it draws, to data/smoke-state/summit-viewer.json (see published).
+    this.testing.then((on) => { this.testingOn = on; });
     this.handle = cx.focus_handle();
     // Find: the bar's own field, its options (kept for later files), the match it's on.
     this.finding = false; this.findAt = 0;
@@ -466,7 +471,8 @@ export default class Viewer extends View {
       run("layout.show", { id: "panel" });
     }
     setShared("summit-files.reveal", { file: this.file, on: this.on ?? null, at: Date.now(), from: "summit-viewer", follow });
-    if (!checking()) exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ file: this.file }), `${appHome()}/data/smoke-state/reveal.json`]).catch(() => null);
+    const file = this.file;
+    this.testing.then((on) => on && exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ file }), `${appHome()}/data/smoke-state/reveal.json`]).catch(() => null));
   }
 
   // Follow in Files: the crosshair toggle, shared by every viewer and kept across restarts.
@@ -676,8 +682,18 @@ export default class Viewer extends View {
       .child(button("viewer-overwrite", "Overwrite (yours)", (cx) => this.save(cx, true), true));
   }
 
+  // In a live test: the file shown, its kind, and for a diff how many rows are drawn (null while loading).
+  published(cx) {
+    if (!this.testingOn) return;
+    const text = JSON.stringify({ file: this.file ?? null, kind: this.kind ?? null, rows: this.kind === "diff" ? this.rows?.length ?? null : null, error: this.error ?? null });
+    if (text === this.publishedText) return;
+    this.publishedText = text;
+    cx.timer.after(1, () => exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", text, `${appHome()}/data/smoke-state/summit-viewer.json`]).catch(() => null));
+  }
+
   render(cx) {
     this.takeRequest(cx);
+    this.published(cx);
     const t = theme();
     const button = (id, label, onClick, primary = false) => div().id(id).flex_none().px(8).py(2).rounded(6).cursor_pointer()
       .text_size(12).text_color(primary ? t.solid_foreground : t.muted).bg(primary ? t.solid : t.chrome).hover((s) => s.opacity(0.85))

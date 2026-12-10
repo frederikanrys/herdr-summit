@@ -53,6 +53,8 @@ finish
 - Since herdr-core 0.1.23 a new space may not get the focus: `open_space` selects it and waits.
 - macOS may not draw a window in the background, so `expect` makes it draw (a screenshot) while it waits, and mods write their test state from the frame that draws it.
 - `open_mod <mod>` / `close_mod <mod>` open or close a mod's dialog and wait until it is (`mod.open` toggles, so a toggle that hasn't landed yet would flip the next one).
+- **Test hooks:** a script can't click, type or drag, so each package that needs it has a test hook: it takes requests from `data/smoke/<mod>.json` (or `data/open/` for Files) and writes what it draws to `data/smoke-state/<mod>.json`. A hook is on only when `data/smoke/<mod>.on` holds something as the mod starts; `start_herdr` writes one for every mod it installs, so outside the private Herdr the hooks do nothing.
+- `summit/tests/live.sh` is the end-to-end test: every package installed, the summit layout shown, and the flows across packages.
 - What a script can't do: type, hover, drag or select. Check behaviour through `herdr-app do`, state files and screenshots.
 
 ## `sync` and `test`

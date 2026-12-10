@@ -4,13 +4,12 @@
 # changes, a file's diff opening in the Viewer and the next one reusing it, the list following a new
 # file, Commit… opening its dialog, and a commit emptying the list.
 # A script can't click a graph row or type in a dialog: those go through data/smoke/summit-git.json
-# (the panel takes them when data/smoke/summit-git.on is there as it starts).
+# (harness/live turns its test hooks on).
 ART=${ART:-${TMPDIR:-/tmp}/summit-live/summit-git}
 . "$(dirname "$0")/../../harness/live/lib.sh"
 
 start_herdr summit-git summit-viewer
 mkdir -p "$HERDR_APP_HOME/data/smoke" "$HERDR_APP_HOME/layouts"
-echo on > "$HERDR_APP_HOME/data/smoke/summit-git.on"   # with content: an empty file reads as missing
 cat > "$HERDR_APP_HOME/layouts/git-live.json" <<'JSON'
 { "id": "root", "type": "row", "title": "Git live test", "divider": { "width": 1, "color": "border" },
   "children": [
