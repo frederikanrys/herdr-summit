@@ -23,8 +23,9 @@ test("Follow asks Files to reveal the file", async () => {
 - **`world`** (`fake/world.mjs`) is what the mod sees and does: `props`, `shared`, `files`, `spaces`, `panes`, `settings`, `window`, `exec` (a handler for programs; every program succeeds silently without one), and what it did: `runs` (commands), `execs`, `overlays`, `notifications`, `written`. `reset()` gives each test a fresh one.
 - **`mount(url, props)`** creates the view, runs its `init`, lets its tasks run, and returns `render()`, `click(id, modifiers)`, `trigger(id, "on_mouse_down:right", event)` (any recorded handler) and `settle()`.
 - **Time:** `cx.sleep` waits one event-loop turn; `cx.timer` only records, and `fireTimers()` runs the one-shot timers set so far.
-- **Real programs:** `realPrograms(["sh", "git"])` makes those really run in their `cwd`, for a test on a temporary folder or repo (Files lists folders and pastes with `sh`). A command line naming `open`, `trash` or `pbcopy` never runs, so tests can't touch the desktop or the clipboard.
+- **Real programs:** `realPrograms(["sh", "git"])` makes those really run in their `cwd`, for a test on a temporary folder or repo (Files lists folders and pastes with `sh`). A shell script naming `open`, `trash` or `pbcopy` never runs (nor those programs), so tests can't touch the desktop or the clipboard.
 - **Elements record** their id, text, children and handlers (`fake/gpui-kit.mjs`): `find(tree, id)` finds one, `textOf(el)` reads its text. Styling calls are recorded too, in `nodeOf(el).calls`, but tests should check what a person sees (text, which buttons exist, what a click does), not styles.
+- **Closing ends a view's tasks**, as in Herdr: after a view closes its own overlay (`props().overlay`), what it does in that same turn happens, and a `run`, `notify`, `setShared` or `openOverlay` after an `await` becomes a test error (the live test of Go to File found this).
 - **As in Herdr**, `readTextFile` of a file that isn't there resolves empty (`null`) rather than failing: check content, not success (the live tests found this).
 - **Not faked:** layout and drawing (sizes, scrolling, the editor's own behaviour). Those belong in the live tests.
 
@@ -53,4 +54,4 @@ finish
 ## `sync` and `test`
 
 - `harness/sync` copies every package into a Herdr home (`HERDR_APP_HOME`, default `~/.config/herdr-app`).
-- `harness/test [--unit] [package…|--changed]` runs packages' unit tests and, without `--unit`, their live tests; the pre-push hook runs `--unit --changed`.
+- `harness/test [--unit] [package…|--changed]` runs the repo-wide checks in `tests/` (the copies packages share, such as Go to File's icons from Files, kept in step), then packages' unit tests and, without `--unit`, their live tests; the pre-push hook runs `--unit --changed`.

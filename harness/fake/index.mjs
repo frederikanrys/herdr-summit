@@ -64,20 +64,22 @@ export async function fireTimers() {
   if (world.errors.length) throw world.errors[0];
 }
 
-// Makes these programs really run (in their cwd), for a test on a real folder or repo: realPrograms("sh", "git").
-// The rest still succeed silently, unless world.exec answers them; a command line that names one of
+// Makes these programs really run (in their cwd), for a test on a real folder or repo: realPrograms(["sh", "git"]).
+// The rest still succeed silently, unless world.exec answers them. A shell script that names one of
 // `never` (default: open, trash, pbcopy) is never run, so a test can't touch the desktop or the clipboard.
+const SHELLS = new Set(["sh", "bash", "zsh"]);
 export function realPrograms(names, never = ["open", "trash", "pbcopy"]) {
   const allowed = new Set(names), before = world.exec;
+  const risky = (cmd, args) => never.includes(cmd) || (SHELLS.has(cmd) && args.some((a) => never.some((n) => new RegExp(`(^|[^\\w-])${n}([^\\w-]|$)`).test(a))));
   world.exec = (cmd, args, options) => {
-    if (!allowed.has(cmd) || args.some((a) => never.some((n) => new RegExp(`(^|[^\\w-])${n}([^\\w-]|$)`).test(a)))) return before?.(cmd, args, options);
+    if (!allowed.has(cmd) || risky(cmd, args)) return before?.(cmd, args, options);
     const r = spawnSync(cmd, args, { cwd: options?.cwd, encoding: "utf8" });
     return { code: r.status ?? 1, stdout: r.stdout ?? "", stderr: r.stderr ?? String(r.error ?? "") };
   };
 }
 
 export async function mount(url, props = null) {
-  world.props = props;
+  world.props = props; world.closed = false;
   const { default: View } = await import(url);
   const cx = context();
   const view = new View();

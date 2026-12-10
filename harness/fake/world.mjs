@@ -24,6 +24,7 @@ function fresh() {
     commands: [],           // queued for nextCommand()
     storage: new Map(),     // localStorage
     clipboard: null,
+    closed: false,          // the view closed its own overlay (props().overlay): later calls are errors
     tasks: [], timers: [], errors: [], notifies: 0,
   };
 }

@@ -5,11 +5,12 @@
 // in match.py (python3, on the space's machine): Herdr's JS engine can't match tens of thousands
 // of files in time, and a draw that runs too long is cut off. This draws the best 60. Hidden files and
 // folders are left out unless "Include hidden files" is ticked (off each time it opens). Empty, it lists the files last opened here. ↑/↓ choose, Enter opens the file
-// in the tab's viewer (Office files, PDFs and HTML in their app), Esc closes.
+// in the tab's viewer (mod summit-viewer, a package Go to File needs: without it, a notice and nothing
+// opens; Office files, PDFs and HTML open in their app), Esc closes.
 
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { props, closeOverlay, theme, focused, panes, spaces, exec, shared, setShared, run, appHome, checking, readTextFile } from "herdr";
+import { props, closeOverlay, theme, focused, panes, spaces, exec, shared, setShared, run, appHome, checking, readTextFile, notify } from "herdr";
 
 const SHOWN = 60;
 const RECENT = 20;
@@ -21,7 +22,8 @@ const base = (p) => p.split("/").pop();
 const dirOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 const extension = (p) => { const n = base(p); return n.includes(".") ? n.split(".").pop().toLowerCase() : ""; };
 
-// The Files panel's icons (mods/summit-files/icons), chosen as it does: keep in step with iconFor there.
+// The Files panel's icons for files, copied into icons/ and chosen as Files does: the copies, this table
+// and iconFor are kept in step with summit-files by harness/tests/shared-copies.test.mjs.
 const ICON_EXT = {};
 for (const [icon, exts] of Object.entries({
   "file-code": "js ts tsx jsx mjs cjs mts cts html htm css scss sass less vue svelte java kt kts py rb go rs c h cc cpp hpp cs swift php sql xml groovy gradle lua dart scala r pl ex exs",
@@ -78,6 +80,9 @@ export default class GoToFile extends View {
     this.input.focus();
     if (checking() || !this.folder) { this.total = 0; return; }
     cx.spawn(async (cx) => {
+      // Asked now, not on Enter: open() closes the dialog first, and closing cancels this copy's tasks.
+      // A missing file reads as empty, not as an error: only content counts.
+      this.hasViewer = await readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).then((t) => Boolean(t), () => false);
       this.script = await readTextFile(`${appHome()}/mods/summit-go-to-file/match.py`).catch(() => null);
       const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: this.folder, on: this.on }).catch(() => null);
       this.root = top?.code === 0 ? top.stdout.trim() : this.folder;
@@ -86,14 +91,21 @@ export default class GoToFile extends View {
       this.total = r?.total ?? 0;
       const test = await this.takeTestQuery("summit-go-to-file");
       // Replaces what's in the field (a restored search): set_value alone adds to it.
-      if (test !== null) { this.smoke = true; this.hidden = test.hidden; this.input.set_selected_range({ start: 0, end: this.input.value().length }); this.input.replace(test.query); }
+      if (test !== null) { this.smoke = true; this.openFirst = test.open; this.hidden = test.hidden; this.input.set_selected_range({ start: 0, end: this.input.value().length }); this.input.replace(test.query); }
       this.search(cx);
+      cx.notify();
     });
   }
 
+  // match.py's answer, or null. When python3 can't start, `problem` says so in the dialog.
   async python(args, timeout = 20000) {
-    if (!this.script) return null;
-    const r = await exec("python3", ["-I", "-c", this.script, ...args], { on: this.on, timeout }).catch(() => null);
+    if (!this.script) { this.problem = "Go to File's match.py is missing: install the summit-go-to-file package again."; return null; }
+    const r = await exec("python3", ["-I", "-c", this.script, ...args], { on: this.on, timeout })
+      .catch((e) => /not found|no such file|cannot start/i.test(String(e)) ? { code: 127 } : null);
+    if (r?.code === 127) {
+      this.problem = `Go to File needs python3${this.on ? ` on ${this.on}` : ""}. It comes with Apple's Command Line Tools: run xcode-select --install.`;
+      return null;
+    }
     try { return r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { return null; }
   }
 
@@ -108,19 +120,21 @@ export default class GoToFile extends View {
       this.total = r.total; this.found = r.rows; this.count = r.count; this.recentRows = r.recent.map((path) => ({ path, at: null }));
       this.shownFor = q; this.sel = 0; this.scroll.scroll_to_item(0);
       this.publishTest(cx, "summit-go-to-file", { query: q, count: r.count });
+      if (this.openFirst && q) { this.openFirst = false; this.open(); }
       cx.notify();
     });
   }
 
-  // tests/smoke.sh types through this: a query in data/smoke/<mod>.json, taken once (and deleted)
-  // if it's under half a minute old. Then the result is published as shared "smoke.<mod>": the
-  // matches found and the rows actually drawn, so an empty list is seen, not just an empty search.
+  // The live tests type through this: a query in data/smoke/<mod>.json ({query, hidden, open, at}),
+  // taken once (and deleted) if it's under half a minute old; `open` then opens the first match, as
+  // Enter does. The result goes to data/smoke-state/<mod>.json: the matches found and the rows
+  // actually drawn, so an empty list is seen, not just an empty search.
   async takeTestQuery(mod) {
     const file = `${appHome()}/data/smoke/${mod}.json`;
     const text = await readTextFile(file).catch(() => null);
     if (!text) return null;
     exec("rm", ["-f", file]).catch(() => null);
-    try { const t = JSON.parse(text); return Date.now() - t.at < 30000 ? { query: t.query, hidden: t.hidden === true } : null; } catch { return null; }
+    try { const t = JSON.parse(text); return Date.now() - t.at < 30000 ? { query: t.query, hidden: t.hidden === true, open: t.open === true } : null; } catch { return null; }
   }
 
   publishTest(cx, mod, result) {
@@ -149,6 +163,10 @@ export default class GoToFile extends View {
     closeOverlay(props()?.overlay);
     if (!on && EXTERNAL.has(extension(file))) { exec("open", [file]).catch(() => null); return; }
     const existing = tab && panes().find((p) => p.mod === "summit-viewer" && p.tab === tab);
+    if (!existing && !this.hasViewer) {
+      notify({ title: "Summit Viewer isn't installed", body: `Go to File opens ${base(file)} in the Viewer, from the summit-viewer package. Install it to open files here.`, level: "warning" });
+      return;
+    }
     if (existing) {
       setShared("summit-viewer.open", { tab, file, on, at: Date.now() });
       run("pane.focus", { pane: existing.pane });
@@ -169,7 +187,7 @@ export default class GoToFile extends View {
       const [a, b] = row.at;
       return [n.slice(0, a), n.slice(a, b), n.slice(b)].map((part, k) => div().font_semibold().when(k === 1, (el) => el.text_color(t.accent)).child(part));
     };
-    const empty = this.total === null ? "Reading files…" : !this.total ? "No files here" : q && this.shownFor !== q ? "Searching…" : q ? "No matching files" : "Type part of a file name";
+    const empty = this.problem ? this.problem : this.total === null ? "Reading files…" : !this.total ? "No files here" : q && this.shownFor !== q ? "Searching…" : q ? "No matching files" : "Type part of a file name";
     return v_flex().id("summit-go-to-file").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(13.5)
       .on_key_down((e, cx) => {
         if (e.keystroke === "down") this.move(1, cx);
@@ -193,7 +211,7 @@ export default class GoToFile extends View {
         .children(shown.map((row, i) => h_flex().id(`gtf-${i}`).h(32).flex_none().px(10).gap(9).items_center().rounded(7).cursor_pointer()
           .when(i === this.sel, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
           .on_click((e, cx) => { this.sel = i; if (e.click_count === 2) this.open(); cx.notify(); })
-          .child(svg(`mods/summit-files/icons/${iconFor(base(row.path))}.svg`).size(15).flex_none().text_color(t.muted))
+          .child(svg(`mods/summit-go-to-file/icons/${iconFor(base(row.path))}.svg`).size(15).flex_none().text_color(t.muted))
           .child(h_flex().flex_none().max_w("55%").overflow_hidden().whitespace_nowrap().children(name(row)))
           .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.dim).child(dirOf(row.path)))
           .child(div().flex_none().max_w(160).truncate().text_size(12.5).text_color(t.dim).child(repo)))))

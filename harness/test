@@ -5,6 +5,7 @@
 #                                                   plus uncommitted work); all of them when unsure
 #   harness/test                                    every package
 #   --unit                                          only the unit tests (the pre-push hook)
+# The repo-wide checks in harness/tests run first, every time.
 # A package's unit tests are <package>/tests/*.test.mjs (node --test, with harness/fake); its live tests
 # are <package>/tests/live.sh, run in a private Herdr (harness/live) that leaves yours alone.
 set -eu
@@ -24,6 +25,8 @@ if [ "${1:-}" = "--changed" ]; then
 elif [ $# -gt 0 ]; then pkgs=$*
 else pkgs=$(all); fi
 status=0
+# Repo-wide checks (harness/tests: the copies packages share): quick, so they always run.
+echo "== harness"; node --test harness/tests/*.test.mjs || status=1
 for p in $pkgs; do
   [ -d "$p" ] || { echo "test: no package $p" >&2; status=1; continue; }
   set -- "$p"/tests/*.test.mjs

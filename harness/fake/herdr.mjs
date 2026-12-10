@@ -30,13 +30,22 @@ export const theme = () => new Proxy({}, { get: (_t, name) => (typeof name === "
 
 // Shared state
 export const shared = (key) => world.shared[key];
-export const setShared = (key, value) => { world.shared[key] = value; };
+export const setShared = (key, value) => { if (alive(`setShared("${key}")`)) world.shared[key] = value; };
 
-// Acting
-export const run = (name, args = {}) => { world.runs.push({ name, args }); return null; };
-export const openOverlay = (options) => { world.overlays.push(options); return `overlay-${world.overlays.length}`; };
-export const closeOverlay = (id) => { world.overlays = world.overlays.filter((_o, i) => `overlay-${i + 1}` !== id); };
-export const notify = (n) => { world.notifications.push(n); };
+// Acting. As in Herdr, a view that closes its own overlay has its unfinished tasks cancelled: what it
+// does in the same turn still happens, anything after an await doesn't, and is recorded as an error.
+function alive(what) {
+  if (world.closed !== true) return true;
+  world.errors.push(new Error(`${what} after the view closed its own overlay: Herdr cancels its tasks then, so this never happens`));
+  return false;
+}
+export const run = (name, args = {}) => { if (alive(`run("${name}")`)) world.runs.push({ name, args }); return null; };
+export const openOverlay = (options) => { if (!alive("openOverlay")) return null; world.overlays.push(options); return `overlay-${world.overlays.length}`; };
+export const closeOverlay = (id) => {
+  world.overlays = world.overlays.filter((_o, i) => `overlay-${i + 1}` !== id);
+  if (id && id === world.props?.overlay && !world.closed) { world.closed = "closing"; queueMicrotask(() => { world.closed = true; }); }
+};
+export const notify = (n) => { if (alive("notify")) world.notifications.push(n); };
 export const nextCommand = () => (world.commands.length ? Promise.resolve(world.commands.shift()) : pending());
 export const setAgentOrder = () => {};
 export const setWindowTitle = () => {};
