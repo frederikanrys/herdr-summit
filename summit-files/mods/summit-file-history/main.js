@@ -112,7 +112,7 @@ export default class FileHistory extends View {
     if (props()?.overlay) this.handle.focus();
   }
 
-  close() { const id = props()?.overlay; if (id) closeOverlay(id); }
+  dismiss() { const id = props()?.overlay; if (id) closeOverlay(id); }
 
   // Everything about the file: its repo, its path there, its commits on every branch, whether it has edits.
   load(cx) {
@@ -273,7 +273,7 @@ export default class FileHistory extends View {
     const listH = Math.max(this.rowH() * 2, Math.min(this.commits.length * this.rowH() + 2, (this.height ?? 600) * 0.45));
 
     return v_flex().id("summit-file-history").track_focus(this.handle).size_full().min_h(0).overflow_hidden().bg(t.background).text_color(t.foreground).text_size(12.5)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.close(); cx.stop_propagation(); } })
+      .on_key_down((e, cx) => { if (e.key === "escape") { this.dismiss(); cx.stop_propagation(); } })
       .on_size_change((size, cx) => { const z = settings().zoom ?? 1; this.width = size.width / z; this.height = size.height / z; cx.notify(); })
       .child(h_flex().h(42).flex_none().px(14).gap(8).items_center().border_b(1).border_color(t.border)
         .child(div().text_size(13).font_semibold().child("History"))
@@ -281,7 +281,7 @@ export default class FileHistory extends View {
         .when(Boolean(this.target), (el) => el.child(div().id("fh-refresh").flex_none().px(4).cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
           .on_mouse_down("left", stop).on_click((_e, cx) => { this.load(cx); cx.notify(); }).child("↻")))
         .child(div().id("fh-close").flex_none().px(4).cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-          .on_mouse_down("left", stop).on_click(() => this.close()).child("×")))
+          .on_mouse_down("left", stop).on_click(() => this.dismiss()).child("×")))
       .when(Boolean(empty) && !this.commits.length, (el) => el.child(div().id("fh-empty").p(14).text_color(t.dim).on_mouse_down("left", stop).child(empty)))
       .when(this.commits.length > 0, (el) => el
         // Rows of a virtual list can't hold handlers: the list reports the clicked row's key.

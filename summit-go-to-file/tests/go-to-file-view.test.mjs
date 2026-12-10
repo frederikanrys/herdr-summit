@@ -141,3 +141,35 @@ test("without python3 it says what to install, instead of an empty list", async 
   const view = await mount(MOD, { overlay: "overlay-1" });
   assert.match(textOf(find(view.render(), "gtf-rows")), /needs python3.*xcode-select --install/);
 });
+
+// What the recipe review found (#33).
+test("a listing that fails says so, not No files here", async () => {
+  repo(FILES);
+  realPrograms(["git"]);
+  const real = world.exec;
+  world.exec = (cmd, args, o) => (cmd === "python3" ? { code: 1, stdout: "", stderr: "Traceback …\nPermissionError: [Errno 1] Operation not permitted" } : real(cmd, args, o));
+  const view = await mount(MOD, { overlay: "overlay-1" });
+  assert.doesNotMatch(textOf(view.render()), /No files here/);
+  assert.match(textOf(view.render()), /couldn't list the files.*Operation not permitted/i);
+});
+
+test("Enter while the Viewer check is still running waits for it, then opens", async () => {
+  repo(FILES);
+  installed("summit-viewer");
+  const view = await dialog();
+  await type(view, "ccc");
+  view.view.hasViewer = undefined;
+  let answer; view.view.viewerCheck = new Promise((r) => { answer = r; });
+  view.view.input.handlers.submit({}, view.cx);
+  assert.equal(world.notifications.length, 0);
+  answer(true); await view.settle();
+  assert.equal(world.runs.filter((r) => r.name === "pane.split").length, 1);
+  assert.equal(world.notifications.length, 0);
+});
+
+test("a test query is taken only when the test switch is on", async () => {
+  repo(FILES);
+  world.files[`${world.home}/data/smoke/summit-go-to-file.json`] = JSON.stringify({ query: "ccc", at: Date.now() });
+  const view = await dialog();
+  assert.equal(view.view.input.value(), "");
+});

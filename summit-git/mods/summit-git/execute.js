@@ -1,6 +1,11 @@
 // Action execution is separate from the UI so context checks can be tested
 // against disposable repositories. exec has Herdr's (program, argv, options) shape.
 import { READ, commandsFor, gitError } from "./git.js";
+import { NO_PROMPT } from "./repos.js";
+
+// Talking to a remote: run with NO_PROMPT (env), so a missing login fails with git's message
+// instead of waiting on a prompt nobody sees.
+const REMOTE = new Set(["fetch", "pull", "push", "pushTag"]);
 
 export async function executeAction(action, values, ctx, exec) {
   const git = (args) => exec("git", args, { cwd: ctx.root, on: ctx.on });
@@ -31,7 +36,9 @@ export async function executeAction(action, values, ctx, exec) {
   // Git has no transaction spanning these commands and other terminals. This
   // preflight detects an already changed context; it cannot lock out future edits.
   for (const args of commands) {
-    const result = await git(args);
+    const result = REMOTE.has(action.type)
+      ? await exec("env", [...NO_PROMPT, "git", ...args], { cwd: ctx.root, on: ctx.on })
+      : await git(args);
     if (result.code !== 0) return { ok: false, message: gitError(result) };
   }
   return { ok: true };

@@ -265,7 +265,6 @@ For the installing agent. macOS only.
 - **Leftovers a fresh build can skip:**
   - A Windows PowerShell listing path (this package is macOS only).
   - A read-only file preview with a ← back button, from Herdr's shipped mod. Nothing opens it any more.
-  - The unused `file.svg` and `folder.svg` at the mod's root.
 - **Test hooks.** Only when `~/.config/herdr-app/data/smoke/summit-files.on` holds something as the panel starts, it also:
   - takes menu actions from `data/open/action.json`;
   - writes what it shows to `data/smoke-state/summit-files.json`.

@@ -22,7 +22,7 @@
 // highlights them; a diff highlights the lines and scrolls to them.
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar, v_virtual_list, InputState, Input, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
-import { props, shared, setShared, run, theme, settings, readTextFile, writeTextFile, watchFolder, exec, window, checking, appHome, notify, nextCommand } from "herdr";
+import { props, shared, setShared, run, theme, settings, readTextFile, writeTextFile, watchFolder, exec, window, checking, appHome, notify, nextCommand, layout } from "herdr";
 import { diffRows, findIn, blocksOf, prepareMarkdown } from "./text.js";
 
 const dirname = (p) => p.replace(/[\\/][^\\/]*$/, "") || "/";
@@ -67,6 +67,16 @@ function codeState(file, value, editable) {
   return EditorState.new({ language: LANG[ext] ?? (ext || "text"), readonly: !editable, value,
     soft_wrap: editable && kind(file) !== "text", font_family: settings().font_family, font_size: editable ? 13 : 12,
     syntax: { keyword: t.ansi5, string: t.ansi2, comment: t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 } });
+}
+
+// Summit's Files panel: a "panel" column holding the "panel-body" stack. Other layouts have their
+// own ids, so it is shown only where the layout has these.
+function hasNode(node, id) { return node?.id === id || (node?.children ?? []).some((c) => hasNode(c, id)); }
+function showFilesPanel() {
+  const tree = layout();
+  if (!hasNode(tree, "panel") || !hasNode(tree, "panel-body")) return;
+  run("layout.select", { stack: "panel-body", child: "files" });
+  run("layout.show", { id: "panel" });
 }
 
 export default class Viewer extends View {
@@ -479,10 +489,7 @@ export default class Viewer extends View {
   // leaves the panel as it is and says nothing when the file is elsewhere.
   locate(follow = false) {
     if (!this.file) return;
-    if (!follow) {
-      run("layout.select", { stack: "panel-body", child: "files" });
-      run("layout.show", { id: "panel" });
-    }
+    if (!follow) showFilesPanel();
     setShared("summit-files.reveal", { file: this.file, on: this.on ?? null, at: Date.now(), from: "summit-viewer", follow });
     const file = this.file;
     this.testing.then((on) => on && exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", JSON.stringify({ file }), `${appHome()}/data/smoke-state/reveal.json`]).catch(() => null));
@@ -687,7 +694,8 @@ export default class Viewer extends View {
   // A strip under the header when saving has stopped: the file changed on disk meanwhile.
   notice(t, button) {
     if (!this.conflict) return null;
-    const waiting = this.pending ? ` Answer to open ${basename(this.pending.file)}.` : "";
+    const next = this.pending?.file ?? this.pending?.diff?.path;
+    const waiting = next ? ` Answer to open ${basename(next)}.` : "";
     return h_flex().flex_none().px(12).py(6).gap(8).items_center().border_b(1).border_color(t.border).bg(t.surface)
       .child(div().w(3).h(16).flex_none().rounded(2).bg(t.ansi1))
       .child(div().flex_1().min_w(0).text_size(12.5).child((this.conflict.disk === null ? "Not saved: the file was deleted meanwhile." : "Not saved: the file changed on disk meanwhile.") + waiting))

@@ -147,8 +147,8 @@ The query turns `ansi1` when nothing matches.
 **`summit-open <file>`** from a shell:
 
 - Office files, PDFs, HTML and the like open in their app.
-- Other files are handed to the Files panel through `~/.config/herdr-app/data/open/request.json`, as if clicked there, so the tab's Viewer is reused.
-- If no Files panel takes the request within 1.5 s (summit-files not installed), the script takes it back and splits a new Viewer in to the right of the focused pane.
+- With summit-files installed, other files are handed to the Files panel through `~/.config/herdr-app/data/open/request.json`, as if clicked there, so the tab's Viewer is reused. If no panel takes the request within 1.5 s, the script takes it back.
+- Without summit-files, or when no panel took it, it splits a new Viewer in to the right of the focused pane at once.
 - It prints where the file went. It exits with 2 on wrong usage and 1 for a missing file.
 
 ## Built from
@@ -179,7 +179,7 @@ It uses these Herdr parts:
 
 - from `herdr`: `props`, `shared`, `setShared`, `run`, `theme`, `settings`, `readTextFile`, `writeTextFile` (with an expected snapshot), `watchFolder`, `exec`, `window`, `checking`, `appHome`, `notify`, `nextCommand` (`find`, `focus`), and `localStorage` (`preview`, `find`);
 - from `gpui-base`: `Editor`/`EditorState`, `TextView.markdown`/`.html` (with `highlight_range`), `v_virtual_list`, `Scrollbar`, `InputState`/`Input` and the scroll handles;
-- commands: `layout.select {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`, to show Summit's Files panel.
+- commands: `layout.select {stack: "panel-body", child: "files"}` and `layout.show {id: "panel"}`, to show Summit's Files panel, only when `layout()` has nodes with those ids.
 
 Programs it runs:
 
@@ -202,7 +202,6 @@ Files outside its folder:
 - `link.js` exports `handleLink`.
 - `scan.js` finds paths with spaces on the screen: it reads the last 400 lines with `hc read <terminal>`, then checks candidates with one `sh` call in the terminal's folder.
 - It uses `exec`, `run` (`pane.split`, `pane.focus`, `layout.select`, `layout.show`), `setShared` (`summit-viewer.open`, `summit-files.reveal`), `panes`, `readTextFile` and `appHome`.
-- It writes the last click to `data/summit-file-link/last-click.json`, to show what Herdr sent.
 
 **`keys.json`**: `{ "mod:summit-viewer": { "cmd-f": "summit-viewer.find" } }`.
 
@@ -215,7 +214,7 @@ Files outside its folder:
 - **Find in rendered markdown** works on the cleaned-up source. It draws one `TextView` per block so the page can scroll to a block. Rendered HTML has no find.
 - **`image()` loads only from Herdr's folder**, hence the symlinks. They are never cleaned up. Images on another machine are not shown.
 - **Saving on close has at most 250 ms** (Herdr's limit for `close()`). A slow disk can lose the fallback copy.
-- **Follow, Files reveals and ⌘-clicks on folders** run `layout.select`/`layout.show` with Summit's node ids (`panel`, `panel-body`, `files`). On another layout those nodes don't exist, so the panel isn't brought into view.
+- **Follow, Files reveals and ⌘-clicks on folders** run `layout.select`/`layout.show` only when the shown layout has the nodes `panel` and `panel-body` (Summit, and clones of Herdr's `main`). On other layouts Files is asked to reveal the file, but the panel isn't brought into view.
 - **The EXTERNAL list** (files that open in their app) exists in four copies: `summit-files`, `summit-go-to-file`, `summit-file-link/link.js` and `bin/summit-open`. `harness/tests/shared-copies.test.mjs` keeps them in step.
 - **Limits**:
   - files over 1 MiB can't be read (Herdr's limit);
@@ -224,7 +223,7 @@ Files outside its folder:
   - find stops at 5,000 matches;
   - remote files and diffs are polled every 5 s;
   - the screen scan covers 400 lines and paths up to 240 characters.
-- **Not built yet**: find supports regex and whole word in `text.js`, but the bar offers only Match case. A disk change during unsaved edits is noted (`changedOnDisk`) but not shown until the next save stops. Without summit-files, `summit-open` always splits a new Viewer, after a 1.5 s wait.
+- **Not built yet**: find supports regex and whole word in `text.js`, but the bar offers only Match case. A disk change during unsaved edits is noted (`changedOnDisk`) but not shown until the next save stops.
 - **Assumptions**:
   - macOS: the `open` command, Finder, and the system font for rendered pages;
   - `git` on the PATH, for diffs and wiki links;
@@ -236,8 +235,9 @@ Files outside its folder:
 - `herdr-app check` passes for `mods/summit-viewer` and `mods/summit-file-link`.
 - `harness/test summit-viewer` passes:
   - `tests/viewer.test.mjs`: diff rows and their numbers, find with and without Match case, markdown blocks, the Obsidian clean-up;
-  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't;
-  - `tests/file-link.test.mjs`: a file goes to the tab's Viewer through `summit-viewer.open` (or a split when there is none); a line number goes along; Files reveals the file when installed; a folder is revealed or passed on;
+  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't; a diff waiting behind a save conflict is named in the strip; on a layout without Summit's panel no layout command runs;
+  - `tests/file-link.test.mjs`: a file goes to the tab's Viewer through `summit-viewer.open` (or a split when there is none); a line number goes along; Files reveals the file when installed; a folder is revealed or passed on; the panel is shown only on a layout that has it; a click writes nothing;
+  - `tests/summit-open.test.mjs`: without summit-files, `summit-open` splits a Viewer in at once;
   - `tests/live.sh`, in a private Herdr: a code file and a markdown file open with find; the live diff of an uncommitted README draws; a file three folders deep opens; nothing is revealed without Files; Follow reveals the opened file once summit-files is installed.
 - By hand:
   - ⌘-click `README.md:3` in a terminal: the Viewer opens beside it with line 3 selected.

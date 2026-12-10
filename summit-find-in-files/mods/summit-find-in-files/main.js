@@ -67,14 +67,15 @@ export default class FindInFiles extends View {
     const last = typeof kept.query === "string" ? kept.query : "";
     this.input = InputState.new({ placeholder: "Find in files", value: last });
     this.input.on("change", (_e, cx) => this.schedule(cx));
-    this.input.on("submit", (_e, cx) => this.open());
+    this.input.on("submit", (_e, cx) => this.open(cx));
     this.input.focus();
     if (last) this.input.set_selected_range({ start: 0, end: last.length });
     if (checking() || !this.folder) return;
     cx.spawn(async (cx) => {
       // Asked now, not on Enter: open() closes the dialog first, and closing cancels this copy's tasks.
       // A missing file reads as empty, not as an error: only content counts.
-      this.hasViewer = await readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).then((t) => Boolean(t), () => false);
+      this.viewerCheck ??= readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).then((t) => Boolean(t), () => false);
+      this.hasViewer = await this.viewerCheck;
       const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: this.folder, on: this.on }).catch(() => null);
       this.root = top?.code === 0 ? top.stdout.trim() : this.folder;
       const home = await exec("sh", ["-c", "printf %s \"$HOME\""], { on: this.on }).catch(() => null);
@@ -93,6 +94,7 @@ export default class FindInFiles extends View {
   // actually drawn, so an empty list is seen, not just an empty search.
   async takeTestQuery(mod) {
     const file = `${appHome()}/data/smoke/${mod}.json`;
+    if (!(await readTextFile(`${appHome()}/data/smoke/${mod}.on`).catch(() => null))) return null;
     const text = await readTextFile(file).catch(() => null);
     if (!text) return null;
     exec("rm", ["-f", file]).catch(() => null);
@@ -128,30 +130,32 @@ export default class FindInFiles extends View {
     if (!query || !root) { this.results = []; this.files = 0; this.more = false; this.sel = 0; this.preview = null; cx.notify(); return; }
     this.searching = true;
     cx.spawn(async (cx) => {
-      const r = await exec("sh", ["-c", SEARCH, "find", root, query, this.matchCase ? "1" : "0", this.hidden ? "1" : "0"], { on: this.on, timeout: 30000 }).catch((e) => ({ code: 1, stdout: "", stderr: String(e) }));
+      const r = await exec("sh", ["-c", SEARCH, "find", root, query, this.matchCase ? "1" : "0", this.hidden ? "1" : "0"], { on: this.on, timeout: 30000 }).catch((e) => ({ code: 2, stdout: "", stderr: String(e?.message ?? e) }));
       if (seq !== this.seq) return;
       this.searching = false;
       const out = parseResults(r.stdout ?? "");
       this.more = out.length > LIMIT;
       this.results = out.slice(0, LIMIT);
       this.files = new Set(this.results.map((x) => x.path)).size;
-      this.error = !this.results.length && r.code > 1 ? (r.stderr || "Search failed").trim() : null;
+      const failed = r.code > 1 || /^FAILED$/m.test(r.stdout ?? "");
+      this.error = !this.results.length && failed ? ((r.stderr || "").trim().split("\n").pop() || "The search failed") : null;
       this.sel = 0;
       this.showPreview(cx);
       this.publishTest(cx, "summit-find-in-files", { query, count: this.results.length });
-      if (this.openFirst) { this.openFirst = false; this.open(); }
+      if (this.openFirst) { this.openFirst = false; this.open(cx); }
       cx.notify();
     });
   }
 
   select(i, cx) {
     if (!this.results.length) return;
-    this.sel = Math.max(0, Math.min(this.results.length - 1, i));
-    this.scroll.scroll_to_item(Math.min(this.sel, SHOWN - 1));
+    // Only the first SHOWN rows are drawn: the selection stays on one of them.
+    this.sel = Math.max(0, Math.min(Math.min(this.results.length, SHOWN) - 1, i));
+    this.scroll.scroll_to_item(this.sel);
     this.showPreview(cx);
   }
 
-  // The selected match's file, read once per search.
+  // The selected match's file, read once while the dialog is open.
   showPreview(cx) {
     const hit = this.results[this.sel];
     if (!hit) { this.preview = null; return; }
@@ -168,12 +172,17 @@ export default class FindInFiles extends View {
   }
 
   // In the tab's viewer pane at that line (a new one beside the terminals if there's none).
-  open() {
+  open(cx) {
     const hit = this.results[this.sel];
     if (!hit) return;
     const file = `${this.root}/${hit.path}`, query = this.input.value(), tab = this.tab;
-    closeOverlay(props()?.overlay);
     const existing = tab && panes().find((p) => p.mod === "summit-viewer" && p.tab === tab);
+    // Enter before the Viewer check answered: wait for it here, while the dialog (and its tasks) still runs.
+    if (!existing && this.hasViewer === undefined && this.viewerCheck && cx) {
+      cx.spawn(async (cx) => { this.hasViewer = await this.viewerCheck; this.open(cx); });
+      return;
+    }
+    closeOverlay(props()?.overlay);
     if (!existing && !this.hasViewer) {
       notify({ title: "Summit Viewer isn't installed", body: `Find in Files opens ${base(file)} in the Viewer, from the summit-viewer package. Install it to open matches here.`, level: "warning" });
       return;
@@ -192,7 +201,8 @@ export default class FindInFiles extends View {
     this.drawn = shown.length;
     this.published(cx);
     const count = !query ? "" : this.searching && !this.results.length ? "Searching…" : this.error ? this.error
-      : !this.results.length ? "No matches" : `${this.results.length}${this.more ? "+" : ""} matches in ${this.files}${this.more ? "+" : ""} files`;
+      : !this.results.length ? "No matches"
+      : `${this.results.length}${this.more ? "+" : ""} ${this.results.length === 1 && !this.more ? "match" : "matches"} in ${this.files}${this.more ? "+" : ""} ${this.files === 1 && !this.more ? "file" : "files"}`;
     const where = this.root ? tilde(this.root, this.home) : this.folder ? "…" : "No folder: focus a terminal first";
     const row = (hit, i) => {
       const text = hit.text.trimStart().slice(0, 300);
@@ -200,7 +210,7 @@ export default class FindInFiles extends View {
       // w_full: a lazy list takes its width from a row, and this one's text may shrink to nothing.
       return h_flex().id(`fif-${i}`).w_full().h(26).flex_none().px(10).gap(12).items_center().rounded(6).cursor_pointer()
         .when(on, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
-        .on_click((e, cx) => { this.select(i, cx); if (e.click_count === 2) this.open(); cx.notify(); })
+        .on_click((e, cx) => { this.select(i, cx); if (e.click_count === 2) this.open(cx); cx.notify(); })
         .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().font_family(mono).text_size(12.5)
           .children(marked(text, spans(text, query, this.matchCase), t, mark)))
         .child(h_flex().flex_none().max_w(260).gap(4).text_size(12).text_color(on ? t.foreground : t.dim)
@@ -244,7 +254,7 @@ export default class FindInFiles extends View {
             this.seq++; this.search(cx);
           }).child("Cc")))
       .child(h_flex().flex_none().px(18).pt(8).pb(4).gap(12).items_center()
-        .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.dim).truncate().child(`In ${where}`))
+        .child(div().flex_1().min_w(0).text_size(11.5).text_color(t.dim).truncate().child(this.root || this.folder ? `In ${where}` : where))
         .child(checkbox(t, "fif-hidden", "Include hidden files", this.hidden, (cx) => {
           this.hidden = !this.hidden;
           this.seq++; this.search(cx); this.input.focus(); cx.notify();

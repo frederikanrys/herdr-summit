@@ -4,24 +4,25 @@
 // In a repo, git grep (tracked and untracked files, not ignored ones); elsewhere grep -r. Hidden
 // files and folders (.claude/, .vault/, .gitignore…) are left out unless hidden is 1; .git never
 // is searched. macOS grep's --exclude-dir='.*' also leaves out ".", the folder it starts in, so without
-// hidden files grep starts from `*` (the shell leaves hidden names out of it). Prints GIT or GREP, then at most `limit + 1` matching lines.
+// hidden files grep starts from `*` (the shell leaves hidden names out of it). Prints GIT or GREP, then at most `limit + 1` matching lines;
+// a search that fails (status above 1) adds a line FAILED and leaves git's or grep's message on stderr.
 export function searchScript(limit) {
   return `cd "$1" || exit 2
-if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+{ if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo GIT
   if [ "$4" = 1 ]; then
-    git --no-optional-locks grep -n --column -I --untracked --exclude-standard $([ "$3" = 1 ] || echo -i) -F -e "$2" -- . 2>/dev/null
+    git --no-optional-locks grep -n --column -I --untracked --exclude-standard $([ "$3" = 1 ] || echo -i) -F -e "$2" -- .
   else
-    git --no-optional-locks grep -n --column -I --untracked --exclude-standard $([ "$3" = 1 ] || echo -i) -F -e "$2" -- . ':(exclude,glob)**/.*/**' ':(exclude,glob)**/.*' 2>/dev/null
+    git --no-optional-locks grep -n --column -I --untracked --exclude-standard $([ "$3" = 1 ] || echo -i) -F -e "$2" -- . ':(exclude,glob)**/.*/**' ':(exclude,glob)**/.*'
   fi
 else
   echo GREP
   if [ "$4" = 1 ]; then
-    grep -rIn $([ "$3" = 1 ] || echo -i) -F --exclude-dir=.git --exclude-dir=node_modules -e "$2" . 2>/dev/null
+    grep -rIn $([ "$3" = 1 ] || echo -i) -F --exclude-dir=.git --exclude-dir=node_modules -e "$2" .
   else
-    grep -rIn $([ "$3" = 1 ] || echo -i) -F --exclude-dir='.*' --exclude='.*' --exclude-dir=node_modules -e "$2" -- * 2>/dev/null
+    [ -n "$(ls)" ] && grep -rIn $([ "$3" = 1 ] || echo -i) -F --exclude-dir='.*' --exclude='.*' --exclude-dir=node_modules -e "$2" -- *
   fi
-fi | head -n ${limit + 1}`;
+fi; s=$?; [ "$s" -gt 1 ] && echo FAILED; } | head -n ${limit + 1}`;
 }
 
 // Where the query occurs in `text`, as [start, end) pairs.

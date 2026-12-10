@@ -69,7 +69,11 @@ export async function readTextFile(path) {
   if (world.realFiles.some((dir) => path.startsWith(dir + "/"))) { try { return readFileSync(path, "utf8"); } catch { return null; } }
   return null;
 }
-export async function writeTextFile(path, text) { world.written[path] = text; world.files[path] = text; }
+// As Herdr's: with `expected`, the write fails unless the file still holds that text.
+export async function writeTextFile(path, text, expected) {
+  if (expected !== undefined && expected !== null && world.files[path] !== expected) throw new Error("the file changed on disk");
+  world.written[path] = text; world.files[path] = text;
+}
 export const watchFolder = () => pending();
 export const knownAgents = async () => [];
 export const pickFolder = async () => null;

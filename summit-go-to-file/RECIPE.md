@@ -109,17 +109,17 @@ A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at 
 
 ## Watch out
 
-- **Closing the dialog cancels its tasks.** Anything after an `await` in `open()` would never run. So the Viewer check and the reading of `match.py` happen when the dialog opens, and `open()` does everything without waiting: remember the file, close, then `open`, `setShared`, `run` or `notify`.
+- **Closing the dialog cancels its tasks.** Nothing after `closeOverlay` may `await`. The Viewer check and the reading of `match.py` start when the dialog opens. `open()` waits for the Viewer check only if it hasn't answered yet (Enter pressed at once), then remembers the file, closes, and runs `open`, `setShared`, `run` or `notify`.
 - **`readTextFile` of a missing file resolves to empty, not an error.** Check the content, not success, when asking whether the Viewer is installed.
 - **Matching runs in Python, not in the mod.** Herdr's JS engine can't score tens of thousands of paths in time, and a draw that runs too long is cut off. `match.py` is passed as text to `python3 -I -c`, so it runs on a space's other machine too. The list is made once per opening; each search only reads the temp file. That file is overwritten on the next opening and never removed.
-- **No python3, or a failure.** An `exec` that rejects with "not found", "no such file" or "cannot start" means no python3, and the dialog says so. Any other failure (such as the 60 s listing timeout on a huge folder) ends as "No files here".
+- **No python3, or a failure.** An `exec` that rejects with "not found", "no such file" or "cannot start" means no python3, and the dialog says so. Any other failure (such as the 60 s listing timeout on a huge folder) shows "Go to File couldn't list the files here" with the last line of the error.
 - **The count** is the number of files after the hidden filter. Right after the listing it briefly counts hidden files too, until the first search answers.
 - **Kept in step with summit-files** by `harness/tests/shared-copies.test.mjs`: every icon in `icons/` equals Files' icon of that name, the icon table and `iconFor` are the same text as Files', and the list of kinds that open in their app is the same in Files, Go to File, the Viewer's file links and `summit-open`. Change one, change them all.
 - **Shift twice** is the key `"shift shift"`: two presses of Shift in a row. Herdr's key docs don't describe this form.
 - **Limits:** 60 rows shown; 20 recent files shown, 100 kept; the folder walk outside a repo stops after about 100,000 files; listing times out at 60 s, a search at 20 s, `git ls-files` at 20 s.
 - **Not like IntelliJ:** a space in the query is matched as a space, not as a word break. Only name matches (ways 1 and 2) get a highlight.
 - **Assumes macOS:** `open` for the app files and `xcode-select` in the python3 message. Files on another machine always go to the Viewer, never to `open`.
-- **Test hook (live tests only):** when it opens, the dialog takes a query from `<appHome>/data/smoke/summit-go-to-file.json` (`{ query, hidden, open, at }`) if it is under 30 s old, deletes it, and writes what it found and drew to `data/smoke-state/summit-go-to-file.json`. It replaces the field's text by selecting it all first: `set_value` alone adds to it.
+- **Test hook (live tests only):** only when `data/smoke/summit-go-to-file.on` holds something, the dialog takes, when it opens, a query from `<appHome>/data/smoke/summit-go-to-file.json` (`{ query, hidden, open, at }`) if it is under 30 s old, deletes it, and writes what it found and drew to `data/smoke-state/summit-go-to-file.json`. It replaces the field's text by selecting it all first: `set_value` alone adds to it.
 
 ## Done when
 

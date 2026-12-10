@@ -4,9 +4,8 @@
 // ("summit-files.reveal"); a folder is revealed in Files, or left to Herdr without it. Office files, PDFs, HTML and the like pass to Herdr's own opener (their app).
 // Herdr's path detection stops at a space, so a click on part of "02 - Areas/…/x.md" is
 // matched against the full paths on the terminal's screen (scan.js).
-// The last click is written to data/summit-file-link/last-click.json, to see what Herdr sent.
 
-import { exec, run, setShared, appHome, panes, readTextFile } from "herdr";
+import { exec, run, setShared, appHome, panes, readTextFile, layout } from "herdr";
 import { screenFiles } from "./scan.js";
 
 // Keep in step with EXTERNAL in mods/summit-files/main.js and mods/summit-viewer/bin/summit-open.
@@ -18,10 +17,6 @@ const extension = (p) => { const n = p.split("/").pop(); return n.includes(".") 
 async function kindOf(path) {
   const r = await exec("sh", ["-c", '[ -f "$1" ] && echo file || { [ -d "$1" ] && echo dir; }; exit 0', "kind", path]).catch(() => null);
   return r?.stdout.trim() ?? "";
-}
-
-function note(entry) {
-  exec("sh", ["-c", 'mkdir -p "$1" && printf "%s\\n" "$2" > "$1/last-click.json"', "note", `${appHome()}/data/summit-file-link`, JSON.stringify(entry, null, 1)]).catch(() => {});
 }
 
 // A missing file may come back empty rather than as an error: only content counts.
@@ -38,23 +33,31 @@ function openInViewer(path, line, source) {
   }
 }
 
-function reveal(path) {
+// Summit's Files panel: a "panel" column holding the "panel-body" stack. Other layouts have their
+// own ids, so it is shown only where the layout has these.
+function hasNode(node, id) { return node?.id === id || (node?.children ?? []).some((c) => hasNode(c, id)); }
+function showFilesPanel() {
+  const tree = layout();
+  if (!hasNode(tree, "panel") || !hasNode(tree, "panel-body")) return;
   run("layout.select", { stack: "panel-body", child: "files" });
   run("layout.show", { id: "panel" });
+}
+
+function reveal(path) {
+  showFilesPanel();
   setShared("summit-files.reveal", { file: path, on: null, at: Date.now() });
 }
 
 export async function handleLink({ link, source }) {
   if (link.kind !== "file" || source.machine) return "pass";
-  let path = link.path, kind = path ? await kindOf(path) : "", via = "herdr";
+  let path = link.path, kind = path ? await kindOf(path) : "";
   if (kind === "" && source.cwd) {
     // Part of a path with spaces: the newest full path on screen that holds the clicked text.
     const raw = link.raw.replace(/^file:\/\/(localhost)?/, "").replace(/(:\d+){1,2}$/, "");
     const found = raw ? await screenFiles({ address: source.terminal, cwd: source.cwd }, 50).catch(() => []) : [];
     const hit = found.find((f) => f.label.endsWith(raw)) ?? found.find((f) => f.label.includes(raw));
-    if (hit) { path = hit.file; kind = "file"; via = "screen"; }
+    if (hit) { path = hit.file; kind = "file"; }
   }
-  note({ at: new Date().toISOString(), raw: link.raw, herdrPath: link.path, resolved: kind ? path : null, kind, via });
   const files = await filesInstalled();
   if (kind === "dir") { if (!files) return "pass"; reveal(path); return "handled"; }
   if (kind !== "file" || EXTERNAL.has(extension(path))) return "pass";

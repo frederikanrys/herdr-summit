@@ -133,7 +133,7 @@ Other files:
 - **Stale actions.** Git has no transaction. The HEAD and branch check catches a change made since the menu opened; it can't stop one made during the action.
 - **Limits:** 300 commits per page; 500 files in a commit's details ("and N more"); 500 repositories in Manygit; a scan depth of 1 to 5; 24 folders and 200 commits' details kept in memory.
 - **Dead code:** `update.js` (an update check against the upstream project, with `CHECK = false`: no request is ever made, and the "Update Graph" button and the `update` role never show) and the inline diff in `graph.js` (`inlineDiff`, the diff view in `detailsPane`, `diffRows`), since diffs go to the Viewer. A fresh build can leave both out.
-- **Fetch from the header and a Manygit row's Fetch** run plain `git fetch --all`, without Fetch all's no-prompt environment.
+- **Nothing may ask for a login.** Fetch, Pull and Push run as `env GCM_INTERACTIVE=0 GIT_TERMINAL_PROMPT=0 GIT_ASKPASS= git …` (`NO_PROMPT` in `repos.js`), so a missing login fails with git's message instead of waiting on a prompt no one sees. Saved credentials and SSH keys still work.
 - **The test hook** (`testing.js`) runs only when `~/.config/herdr-app/data/smoke/summit-git.on` exists and isn't empty as a graph starts. It then takes requests from `data/smoke/summit-git.json` and writes `data/smoke-state/summit-git.json`. It does nothing otherwise.
 - `jsconfig.json` and `gpui-kit.d.ts` in the folder are editor aids that Herdr writes. They aren't needed at run time.
 - `mods/summit-git/icons/graph.svg` is also used by the `summit-tabs` package's panel button: keep that path.

@@ -57,16 +57,16 @@ A dialog, 900 × 660 px, in Herdr's dialog frame on the theme's `popover` color.
 
 ## Watch out
 
-- **Closing a dialog cancels its tasks.** Opening a match closes the dialog first, so nothing after an `await` would run. The Viewer check (`readTextFile` of its `mod.json`) is done when the dialog opens, and `open()` does everything else without awaiting.
+- **Closing a dialog cancels its tasks.** Opening a match closes the dialog, so nothing after that may `await`. The Viewer check (`readTextFile` of its `mod.json`) starts when the dialog opens; `open()` waits for it only if it hasn't answered yet (Enter pressed at once), and before `closeOverlay`.
 - **`readTextFile` of a missing file resolves empty (`null`), it doesn't fail.** Decide "installed" on the content, not on success.
 - **A dialog's `localStorage` starts empty each time it opens.** That's why the last search lives in shared state.
 - **`set_value` on the field adds to its text.** To replace the text, select all of it first, then `replace`.
-- **macOS grep's `--exclude-dir='.*'` also excludes `.`**, the folder it starts in, so nothing would be found. Without hidden files grep starts from `*` instead; the shell leaves dot names out of `*`. In an empty folder `*` stays literal and grep's error is thrown away.
-- **Errors rarely show.** The script's exit code is `head`'s, so a failing git grep or grep just reads as "No matches". Only a folder the script can't enter shows an error. A search that times out (30 s) also reads as "No matches".
-- **Limits:** 2000 matches read, 200 rows drawn (more is too slow for Herdr to draw, and the drawing gets cut off), 50 marks per line, 300 characters per row, 400 per preview line, 60 preview lines from 12 above the match, typing pause 220 ms. The arrow keys can select past the 200 drawn rows; the preview follows, but no row shows it.
+- **macOS grep's `--exclude-dir='.*'` also excludes `.`**, the folder it starts in, so nothing would be found. Without hidden files grep starts from `*` instead; the shell leaves dot names out of `*`. An empty folder skips grep (`[ -n "$(ls)" ]`), as `*` would stay literal there.
+- **Errors through `head`.** The search is piped into `head`, whose exit code is the script's. So the script prints a `FAILED` line when git grep or grep exits above 1, and lets their stderr through; the dialog shows its last line. A search that times out (30 s) shows as an error too.
+- **Limits:** 2000 matches read, 200 rows drawn (more is too slow for Herdr to draw, and the drawing gets cut off), 50 marks per line, 300 characters per row, 400 per preview line, 60 preview lines from 12 above the match, typing pause 220 ms. The arrow keys stop at the last drawn row.
 - **The results list has a fixed height (230 px)** and each row is `w_full()`: a row whose text shrinks to nothing would otherwise give the list no width.
 - **`node_modules`** is always left out outside a repo, even with hidden files on. In a repo it's left out only if the repo ignores it.
-- **Live-test hook:** when the dialog opens it takes a test query from `data/smoke/summit-find-in-files.json` (once, then deletes it; only if under 30 s old) and writes what it found and drew to `data/smoke-state/summit-find-in-files.json`. It exists for `tests/live.sh` only.
+- **Live-test hook:** only when `data/smoke/summit-find-in-files.on` holds something, the dialog takes, when it opens, a test query from `data/smoke/summit-find-in-files.json` (once, then deletes it; only if under 30 s old) and writes what it found and drew to `data/smoke-state/summit-find-in-files.json`. It exists for `tests/live.sh` only.
 - **Assumes:** macOS, `git` on the PATH, Herdr's shipped `workspace-chrome` icons, and the `summit-viewer` package for opening matches.
 
 ## Done when

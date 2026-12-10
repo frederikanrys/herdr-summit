@@ -66,7 +66,7 @@ test("outside a repo it searches the folder too", async () => {
   folder(FILES, false);
   const view = await dialog();
   await type(view, "readme");
-  assert.match(header(view), /1 matches in 1 files/);
+  assert.match(header(view), /1 match in 1 file(?!s)/);
   assert.match(rows(view)[0], /README\.md/);
 });
 
@@ -76,7 +76,7 @@ test("Cc matches case", async () => {
   await type(view, "Needle");
   assert.match(header(view), /3 matches/);
   await view.click("fif-case");
-  assert.match(header(view), /1 matches in 1 files/);
+  assert.match(header(view), /1 match in 1 file(?!s)/);
   assert.match(rows(view)[0], /app\.ts/);
 });
 
@@ -137,5 +137,67 @@ test("the last search and Cc come back next time", async () => {
   await view.click("fif-case");
   view = await dialog();
   assert.equal(view.view.input.value(), "Needle");
-  assert.match(header(view), /1 matches in 1 files/);
+  assert.match(header(view), /1 match in 1 file(?!s)/);
+});
+
+// What the recipe review found (#33).
+test("one match in one file is said in the singular", async () => {
+  folder({ "a.md": "only one hit\n" });
+  const view = await dialog();
+  await type(view, "hit");
+  assert.match(header(view), /1 match in 1 file(?!s)/);
+});
+
+test("a search that fails says so, not No matches", async () => {
+  const dir = folder();
+  world.exec = (cmd) => (cmd === "sh" ? { code: 0, stdout: "GIT\nFAILED\n", stderr: "fatal: bad object" } : { code: 0, stdout: `${dir}\n`, stderr: "" });
+  const view = await dialog();
+  await type(view, "needle");
+  assert.match(header(view), /fatal: bad object/);
+  assert.doesNotMatch(header(view), /No matches/);
+});
+
+test("a search that times out says so", async () => {
+  folder();
+  const view = await dialog();
+  const real = world.exec;
+  world.exec = (cmd, args, o) => { if (cmd === "sh" && args[2] === "find") throw new Error("timed out after 30000 ms"); return real(cmd, args, o); };
+  await type(view, "needle");
+  assert.match(header(view), /timed out/);
+});
+
+test("with no folder it says to focus a terminal, without 'In'", async () => {
+  const view = await dialog();
+  assert.match(textOf(view.render()), /No folder: focus a terminal first/);
+  assert.doesNotMatch(textOf(view.render()), /In No folder/);
+});
+
+test("the arrow keys stop at the last row drawn", async () => {
+  const many = {}; for (let i = 0; i < 260; i++) many[`f${String(i).padStart(3, "0")}.md`] = "hit\n";
+  folder(many);
+  const view = await dialog();
+  await type(view, "hit");
+  view.view.select(400, view.cx);
+  assert.equal(view.view.sel, 199);
+});
+
+test("Enter while the Viewer check is still running waits for it, then opens", async () => {
+  folder();
+  installed("summit-viewer");
+  const view = await dialog();
+  await type(view, "needle");
+  view.view.hasViewer = undefined;
+  let answer; view.view.viewerCheck = new Promise((r) => { answer = r; });
+  view.view.input.handlers.submit({}, view.cx);
+  assert.equal(world.notifications.length, 0);
+  answer(true); view.view.hasViewer = true; await view.settle();
+  assert.equal(world.runs.filter((r) => r.name === "pane.split").length, 1);
+  assert.equal(world.notifications.length, 0);
+});
+
+test("a test query is taken only when the test switch is on", async () => {
+  folder();
+  world.files[`${world.home}/data/smoke/summit-find-in-files.json`] = JSON.stringify({ query: "needle", at: Date.now() });
+  const view = await dialog();
+  assert.equal(view.view.input.value(), "");
 });

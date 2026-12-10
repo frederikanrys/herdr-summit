@@ -76,18 +76,20 @@ export default class GoToFile extends View {
       const seq = ++this.seq;
       cx.timer.after(90, (cx) => { if (seq === this.seq) this.search(cx); });
     });
-    this.input.on("submit", () => this.open());
+    this.input.on("submit", (_e, cx) => this.open(cx));
     this.input.focus();
     if (checking() || !this.folder) { this.total = 0; return; }
     cx.spawn(async (cx) => {
       // Asked now, not on Enter: open() closes the dialog first, and closing cancels this copy's tasks.
       // A missing file reads as empty, not as an error: only content counts.
-      this.hasViewer = await readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).then((t) => Boolean(t), () => false);
+      this.viewerCheck ??= readTextFile(`${appHome()}/mods/summit-viewer/mod.json`).then((t) => Boolean(t), () => false);
+      this.hasViewer = await this.viewerCheck;
       this.script = await readTextFile(`${appHome()}/mods/summit-go-to-file/match.py`).catch(() => null);
       const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: this.folder, on: this.on }).catch(() => null);
       this.root = top?.code === 0 ? top.stdout.trim() : this.folder;
       // The repo's files, listed once per opening (into a temp file match.py's searches read).
       const r = await this.python(["list", this.root], 60000);
+      if (!r && !this.problem) this.problem = `Go to File couldn't list the files here${this.failure ? `: ${this.failure}` : "."}`;
       this.total = r?.total ?? 0;
       const test = await this.takeTestQuery("summit-go-to-file");
       // Replaces what's in the field (a restored search): set_value alone adds to it.
@@ -101,12 +103,14 @@ export default class GoToFile extends View {
   async python(args, timeout = 20000) {
     if (!this.script) { this.problem = "Go to File's match.py is missing: install the summit-go-to-file package again."; return null; }
     const r = await exec("python3", ["-I", "-c", this.script, ...args], { on: this.on, timeout })
-      .catch((e) => /not found|no such file|cannot start/i.test(String(e)) ? { code: 127 } : null);
+      .catch((e) => /not found|no such file|cannot start/i.test(String(e)) ? { code: 127 } : { code: -1, stderr: String(e?.message ?? e) });
     if (r?.code === 127) {
       this.problem = `Go to File needs python3${this.on ? ` on ${this.on}` : ""}. It comes with Apple's Command Line Tools: run xcode-select --install.`;
       return null;
     }
-    try { return r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { return null; }
+    // What went wrong, in one line (Python's last line names the error), for a listing that fails.
+    this.failure = r?.code === 0 ? null : String(r?.stderr ?? "").trim().split("\n").pop() || null;
+    try { return r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { this.failure = "match.py's answer couldn't be read"; return null; }
   }
 
   // The best matches for what's typed; empty, the files recently opened here that still exist.
@@ -120,7 +124,7 @@ export default class GoToFile extends View {
       this.total = r.total; this.found = r.rows; this.count = r.count; this.recentRows = r.recent.map((path) => ({ path, at: null }));
       this.shownFor = q; this.sel = 0; this.scroll.scroll_to_item(0);
       this.publishTest(cx, "summit-go-to-file", { query: q, count: r.count });
-      if (this.openFirst && q) { this.openFirst = false; this.open(); }
+      if (this.openFirst && q) { this.openFirst = false; this.open(cx); }
       cx.notify();
     });
   }
@@ -131,6 +135,7 @@ export default class GoToFile extends View {
   // actually drawn, so an empty list is seen, not just an empty search.
   async takeTestQuery(mod) {
     const file = `${appHome()}/data/smoke/${mod}.json`;
+    if (!(await readTextFile(`${appHome()}/data/smoke/${mod}.on`).catch(() => null))) return null;
     const text = await readTextFile(file).catch(() => null);
     if (!text) return null;
     exec("rm", ["-f", file]).catch(() => null);
@@ -162,10 +167,16 @@ export default class GoToFile extends View {
     cx.notify();
   }
 
-  open() {
+  open(cx) {
     const row = this.rows()[this.sel];
     if (!row || !this.root) return;
     const file = `${this.root}/${row.path}`, tab = this.tab, on = this.on;
+    // Enter before the Viewer check answered: wait for it here, while the dialog (and its tasks) still runs.
+    const viewerFile = on || !EXTERNAL.has(extension(file)), there = tab && panes().some((p) => p.mod === "summit-viewer" && p.tab === tab);
+    if (viewerFile && !there && this.hasViewer === undefined && this.viewerCheck && cx) {
+      cx.spawn(async (cx) => { this.hasViewer = await this.viewerCheck; this.open(cx); });
+      return;
+    }
     const recent = (shared("summit-go-to-file.recent") ?? []).filter((r) => !(r.root === this.root && r.path === row.path && (r.on ?? null) === on));
     setShared("summit-go-to-file.recent", [{ root: this.root, path: row.path, on }, ...recent].slice(0, RECENT * 5));
     closeOverlay(props()?.overlay);
@@ -218,7 +229,7 @@ export default class GoToFile extends View {
         .when(!shown.length, (el) => el.child(div().px(14).py(10).text_color(t.dim).text_size(12.5).child(empty)))
         .children(shown.map((row, i) => h_flex().id(`gtf-${i}`).h(32).flex_none().px(10).gap(9).items_center().rounded(7).cursor_pointer()
           .when(i === this.sel, (el) => el.bg(t.selected)).hover((s) => s.bg(t.hover))
-          .on_click((e, cx) => { this.sel = i; if (e.click_count === 2) this.open(); cx.notify(); })
+          .on_click((e, cx) => { this.sel = i; if (e.click_count === 2) this.open(cx); cx.notify(); })
           .child(svg(`mods/summit-go-to-file/icons/${iconFor(base(row.path))}.svg`).size(15).flex_none().text_color(t.muted))
           .child(h_flex().flex_none().max_w("55%").overflow_hidden().whitespace_nowrap().children(name(row)))
           .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.dim).child(dirOf(row.path)))

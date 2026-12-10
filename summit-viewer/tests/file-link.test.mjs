@@ -40,6 +40,24 @@ test("with Files installed the file is revealed there too; without Files it isn'
   assert.equal(world.shared["summit-files.reveal"]?.file, "/work/a.md");
 });
 
+const SUMMIT = { id: "root", type: "row", children: [
+  { id: "panel", type: "column", children: [{ id: "panel-body", type: "stack", active: "files", children: [{ id: "files", type: "block" }] }] },
+  { id: "main", type: "block" }] };
+
+test("the Summit panel is shown for a reveal on the Summit layout, and left alone on others", async () => {
+  installed("summit-files");
+  await click("/work/a.md");
+  assert.equal(world.runs.some((r) => r.name.startsWith("layout.")), false, "no layout commands without Summit's panel");
+  world.layout = SUMMIT;
+  await click("/work/a.md");
+  assert.deepEqual(world.runs.find((r) => r.name === "layout.show")?.args, { id: "panel" });
+});
+
+test("a click leaves nothing behind in the app's data", async () => {
+  await click("/work/a.md");
+  assert.equal(world.execs.some((e) => JSON.stringify(e).includes("last-click")), false);
+});
+
 test("a folder is revealed in Files, or passed on to Herdr without Files", async () => {
   assert.equal(await click("/work/docs"), "pass");
   installed("summit-files");
