@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# harness/promo: makes the 10-second clip at the top of the README (summit/promo.gif), in a private
+# Herdr (harness/live) on the demo project, so nothing of anyone's own shows. Four beats, one caption
+# each: an agent changes a file; it opens beside the terminal and Files shows where; Git shows what
+# changed; Shift twice finds a file. Each beat is set up through the test hooks and shot; the shots,
+# their hold times and captions go to harness/promo.py, which fades them together into the GIF.
+# Look at the GIF before committing it.
+ART=${ART:-${TMPDIR:-/tmp}/summit-promo}
+. "$(dirname "$0")/live/lib.sh"
+. "$(dirname "$0")/demo.sh"
+REPO=$LIVE_REPO
+rm -rf "$ART"; mkdir -p "$ART/frames"
+
+# Wider than the tests' window, so three columns have room; the home is the demo's folder, so
+# folders show as ~/lighthouse.
+LIVE_BOUNDS='40, 40, 1600, 920' LIVE_HOME=1 LIVE_SHARED='"summit-viewer.follow": true, "space.colors": {}' \
+  start_herdr summit-viewer summit-files summit-git summit-spaces summit-tabs summit-go-to-file summit-find-in-files summit
+herdr-app do layout.switch --name summit >/dev/null
+
+fx=$(demo)
+for n in harbor-api design-notes; do mkdir -p "$LIVE_BASE/$n"; git -C "$LIVE_BASE/$n" init -q -b main; done
+
+# The agent: a script that reports its status as agents do (OSC 7501) and prints its work one step
+# at a time, each when the script below asks for it, so every shot shows a known moment.
+STEPS=$LIVE_BASE/agent-steps; mkdir -p "$STEPS"
+cat > "$LIVE_BASE/agent.sh" <<'SH'
+#!/bin/bash
+steps=$1
+wait_for() { while [ ! -e "$steps/$1" ]; do sleep 0.05; done; }
+status() { printf '\033]7501;state=%s:app=claude-code\033\\' "$1"; }
+b=$'\033[1m'; d=$'\033[2m'; g=$'\033[32m'; c=$'\033[36m'; r=$'\033[0m'
+printf '\033[2J\033[H'
+status working
+printf '\n %s> time out health checks after 5 s%s\n\n' "$b" "$r"
+wait_for 1; printf ' %s●%s Reading %ssrc/api/health.ts%s\n' "$c" "$r" "$b" "$r"
+wait_for 2; printf ' %s●%s Editing %ssrc/api/health.ts%s\n   %sa slow service no longer hangs it%s\n' "$c" "$r" "$b" "$r" "$d" "$r"
+wait_for 3; printf ' %s●%s Running the tests  %s4 passed%s\n' "$c" "$r" "$g" "$r"
+wait_for 4; printf '\n Done: changed %ssrc/api/health.ts%s\n' "$b" "$r"; status done
+exec sleep 100000
+SH
+AGENT_ARGV=$(python3 -I -c 'import json,sys; print(json.dumps(["bash", "--noprofile", "--norc", sys.argv[1], sys.argv[2]]))' "$LIVE_BASE/agent.sh" "$STEPS")
+# A second agent, in another space, waiting for an answer: the sidebar shows it needs you.
+ASKING='["sh", "-c", "printf '"'"'\\033]7501;state=blocked:app=codex\\033\\\\'"'"'; printf '"'"'\\n Allow npm install? (y/n) '"'"'; exec sleep 100000"]'
+
+harbor=$(herdr-app do space.new --name harbor-api --folder "$(cd "$LIVE_BASE/harbor-api" && pwd -P)" --argv "$ASKING" | json 'd["space"]')
+other=$(space design-notes "$(cd "$LIVE_BASE/design-notes" && pwd -P)")
+made=$(herdr-app do space.new --name lighthouse --folder "$fx" --argv "$AGENT_ARGV")
+SPACE=$(printf '%s' "$made" | json 'd["space"]')
+herdr-app do space.select --id "$SPACE" >/dev/null; sleep 1.5
+TERM_PANE=$(herdr-app status | json 'd["focused_pane"]'); TAB=$(herdr-app status | json 'd["tab"]')
+herdr-app do tab.rename --id "$TAB" --name "health check" >/dev/null
+herdr-app do tab.new --space "$SPACE" --name "dev server" --argv "$SHELL_ARGV" --focus false >/dev/null
+panel files; panel none   # Files starts the first time it shows; it takes the open requests from then on
+herdr-app do pane.focus --pane "$TERM_PANE" >/dev/null; sleep 1
+
+# frame <hold seconds> <caption>: the window as it is now, shown that long under that caption.
+n=0
+frame() {
+  draw; sleep 0.4; n=$((n + 1)); local f; f=$(printf '%s/frames/%02d.png' "$ART" "$n")
+  herdr-app shot "$f" >/dev/null && printf '%s\t%s\t%s\n' "$f" "$1" "$2" >> "$ART/frames.tsv" || bad "no shot $n"
+}
+agent() { touch "$STEPS/$1"; sleep 0.4; }
+# The Viewer takes room from the terminal, whose work is done by then.
+wider() { [ -n "${VIEWER:-}" ] && herdr-app do pane.resize --pane "$VIEWER" --direction left --px 80 >/dev/null; sleep 0.5; }
+
+step "1 the agent changes a file"
+A="Your agent changes a file"
+frame 0.7 "$A"; agent 1; frame 0.5 "$A"; agent 2; frame 0.6 "$A"; agent 3; frame 0.5 "$A"; agent 4; sleep 0.5; frame 0.9 "$A"
+
+step "2 it opens beside the terminal"
+B="Open it beside the terminal"
+panel files; open_file src/api/health.ts; viewer_pane; wider; sleep 1.5; frame 2.2 "$B"
+
+step "3 Git shows what changed"
+C="See exactly what it changed"
+close_viewer; panel graph; herdr-app do pane.focus --pane "$TERM_PANE" >/dev/null
+ask summit-git '[{"op": "open", "path": "src/api/health.ts"}]'; sleep 2.5; viewer_pane; wider; frame 2.2 "$C"
+
+step "4 Shift twice finds a file"
+D="Find any file: press Shift twice"
+close_viewer; panel none
+for q in s sb sbc; do dialog summit-go-to-file "$q"; frame 0.35 "$D"; close_mod summit-go-to-file; done
+sed -i '' '$ s/\t0.35\t/\t1.4\t/' "$ART/frames.tsv"
+
+python3 -I "$(dirname "$0")/promo.py" "$ART/frames.tsv" "$REPO/summit/promo.gif" && ok "summit/promo.gif" || bad "no GIF"
+noerr "no errors while making the clip" promo
+finish

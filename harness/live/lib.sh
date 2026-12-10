@@ -75,7 +75,9 @@ start_herdr() {
   # A home that starts straight on Herdr's own layout, with the packages under test in it.
   printf '{"frame.welcomed": "finished", "layout": "main"%s}\n' "${LIVE_SHARED:+, $LIVE_SHARED}" > "$HERDR_APP_HOME/shared.json"
   printf '{"zoom": 1, "sounds": {"enabled": false}}\n' > "$HERDR_APP_HOME/settings.json"
-  printf '{"state": "windowed", "bounds": [60, 60, 1280, 820]}\n' > "$HERDR_APP_HOME/window.json"
+  printf '{"state": "windowed", "bounds": [%s]}\n' "${LIVE_BOUNDS:-60, 60, 1280, 820}" > "$HERDR_APP_HOME/window.json"
+  # LIVE_HOME=1: the private Herdr's home is LIVE_BASE, so folders show as ~/lighthouse, not /private/tmp/...
+  [ -n "${LIVE_HOME:-}" ] && export HOME="$(cd "$LIVE_BASE" && pwd -P)"
   app=$(command -v herdr-app) || { echo "live: no herdr-app" >&2; exit 1; }
   real=$(python3 -I -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$app")
   bundle=${real%/Contents/MacOS/*}

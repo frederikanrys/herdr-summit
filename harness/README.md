@@ -49,6 +49,7 @@ finish
 
 - Every `herdr-app` and `hc` call in the script goes to the private Herdr (the library exports its `HERDR_APP_HOME` and `HC_SESSION`).
 - It starts in the background. If its window doesn't answer within 15 s it's started again in the foreground (it comes to the front once); `LIVE_FOREGROUND=1` does that from the start.
+- `LIVE_BOUNDS='x, y, width, height'` sets the window (default `60, 60, 1280, 820`). `LIVE_HOME=1` makes the private Herdr's home the run's own folder, so a demo folder shows as `~/lighthouse`, not as a `/private/tmp/…` path.
 - Paths stay short (`/tmp/sl.XXXX`): the core's socket lives under the private state folder, and macOS allows 103 bytes for a socket path.
 - Since herdr-core 0.1.23 a new space may not get the focus: `open_space` selects it and waits.
 - macOS may not draw a window in the background, so `expect` makes it draw (a screenshot) while it waits, and mods write their test state from the frame that draws it.
@@ -56,6 +57,11 @@ finish
 - **Test hooks:** a script can't click, type or drag, so each package that needs it has a test hook: it takes requests from `data/smoke/<mod>.json` (or `data/open/` for Files) and writes what it draws to `data/smoke-state/<mod>.json`. A hook is on only when `data/smoke/<mod>.on` holds something as the mod starts; `start_herdr` writes one for every mod it installs, so outside the private Herdr the hooks do nothing.
 - `summit/tests/live.sh` is the end-to-end test: every package installed, the summit layout shown, and the flows across packages.
 - What a script can't do: type, hover, drag or select. Check behaviour through `herdr-app do`, state files and screenshots.
+
+## `pictures`, `promo` and `demo.sh`: the pictures and the clip
+
+- `harness/pictures` makes every package's `preview.png`; `harness/promo` makes `summit/promo.gif`, the 10-second clip at the top of the README (an agent changes a file, it opens beside the terminal, Git shows what changed, Shift twice finds a file). Both run a private Herdr on the same demo project, built by `demo.sh`, so nothing of anyone's own shows. Look at what they make before committing it.
+- `promo` shoots each moment through the test hooks; `promo.py` adds the captions and fades the shots into the GIF with ffmpeg (`brew install ffmpeg`), and leaves an MP4 of it beside the shots.
 
 ## `sync` and `test`
 

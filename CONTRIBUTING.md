@@ -14,7 +14,7 @@ Thanks for helping. Summit is a set of Herdr packages: each folder `summit-*` is
 - `harness/test <package>` runs a package's unit and live tests; `harness/test --changed` those of the packages you touched; `harness/test --unit` all unit tests (what CI runs).
 - `herdr-app check <package>/mods/<mod>` must pass for every mod you changed.
 - Keep a package's `RECIPE.md` true: an agent installs the package from it alone. When behaviour, files, keys or what a mod runs change, change the recipe in the same pull request. Its format is Herdr's: see "Layouts and mods other people made" in Herdr's `AGENTS.md`.
-- Pictures (`preview.png`) come from `harness/pictures`, which builds a demo workspace. Never take them from your own window: it shows your files, names and machine.
+- Pictures (`preview.png`) come from `harness/pictures`, and the README's clip from `harness/promo`; both build a demo workspace. Never take them from your own window: it shows your files, names and machine.
 - On screen, Summit says "Viewer", "Files", "Git" and so on, never a folder name like `summit-viewer`.
 - Add a line under "Unreleased" in the package's `CHANGELOG.md`.
 

@@ -1,8 +1,8 @@
 # Summit
 
-An IntelliJ-style workspace for [Herdr](https://herdr.dev): a Files panel and a viewer beside the terminals, Go to File (Shift twice), Find in Files (⌘⇧F), spaces with their sessions and groups, and a Git panel. One layout, and each feature also installable on its own layout.
+![Summit in 10 seconds: an agent changes a file, it opens beside the terminal, Git shows what changed, Shift twice finds a file](summit/promo.gif)
 
-![Summit](summit/preview.png)
+**Follow and check what your agents do, without leaving [Herdr](https://herdr.dev).** Summit puts an IDE-style window around your terminals: a Viewer for files and diffs, a Files panel, a Git panel, Go to File (Shift twice), Find in Files (⌘⇧F), and every agent's status in the sidebar. Install the whole layout, or one feature at a time on your own.
 
 **New here?** Read [Getting started](summit/README.md): what you need, how to install, a tour of the window, and how to report a problem.
 

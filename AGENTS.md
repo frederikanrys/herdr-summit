@@ -12,7 +12,7 @@ Summit is a set of Herdr packages: `summit-*/` are mod packages, `summit/` is th
 ## Rules that aren't visible in the code
 
 - **On screen,** Summit shows "Viewer", "Files", "Git", never a folder or package name. The layout's title "Summit" is the one exception.
-- **Pictures** come from `harness/pictures` (a demo workspace with a neutral prompt). Never commit a screenshot of a real window.
+- **Pictures** come from `harness/pictures`, the README's clip from `harness/promo` (a demo workspace with a neutral prompt). Never commit a screenshot of a real window.
 - **Recipes** follow Herdr's six sections plus Install, and are written from the real files: an agent with only the package folder must be able to install from it. Every claim in a recipe is checked against the code.
 - **Copies:** a few files exist in several packages (icons, `groups.js`, the list of files that open in their app). `harness/tests/shared-copies.test.mjs` keeps them in step; change all of them together.
 - **Licences:** Summit's code is MIT. Files changed from Herdr's mods keep Apache-2.0 and say so at the top; the Git panel is a fork of git-graph (MIT). See [NOTICE](NOTICE) before copying in anything new.
