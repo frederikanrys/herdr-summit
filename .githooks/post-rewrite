@@ -1,0 +1,3 @@
+#!/bin/sh
+# After a rebase: copy the packages into Herdr.
+exec "$(git rev-parse --show-toplevel)/harness/sync"

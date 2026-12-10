@@ -1,0 +1,40 @@
+#!/bin/sh
+# summit-open <file>: open a file the way a click in Herdr's Files panel does.
+# Viewable files (markdown, images, text, code) go to the shown tab's viewer pane;
+# HTML opens in the browser, Office files, PDFs and the like in their macOS app.
+# The request goes to the Files panel (mod summit-files) through data/open/request.json, so the
+# tab's viewer is reused; if no panel copy takes it within 1.5 s, this opens it directly.
+# Lives in mods/summit-viewer/bin/ of the Herdr folder; link it into your PATH to use it from a shell or an agent.
+set -eu
+
+[ $# -eq 1 ] || { echo "usage: summit-open <file>" >&2; exit 2; }
+case "$1" in /*) file=$1 ;; *) file=$(pwd)/$1 ;; esac
+[ -e "$file" ] || { echo "summit-open: no such file: $file" >&2; exit 1; }
+
+# Keep in step with EXTERNAL in mods/summit-files/main.js and mods/summit-file-link/link.js.
+name=$(basename "$file")
+ext=$(printf '%s' "${name##*.}" | tr '[:upper:]' '[:lower:]')
+[ "$ext" = "$name" ] && ext=""
+case " html htm pdf doc docx xls xlsx xlsm ppt pptx key pages numbers odt ods odp rtf woff woff2 ttf otf zip gz tgz dmg mp3 mp4 mov wav m4a avi " in
+  *" $ext "*) [ -n "$ext" ] && { open "$file"; echo "opened in its app: $file"; exit 0; } ;;
+esac
+
+home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
+dir=$home/data/open
+mkdir -p "$dir"
+python3 -I -c 'import json,sys,time; print(json.dumps({"file": sys.argv[1], "at": int(time.time()*1000)}))' "$file" > "$dir/request.tmp"
+mv "$dir/request.tmp" "$dir/request.json"
+
+i=0
+while [ $i -lt 15 ]; do
+  [ -e "$dir/request.json" ] || { echo "opened in the viewer: $file"; exit 0; }
+  sleep 0.1; i=$((i + 1))
+done
+
+# Nobody took it: claim it back (a late panel then finds nothing) and split a viewer in.
+mv "$dir/request.json" "$dir/request.stale" 2>/dev/null || { echo "opened in the viewer: $file"; exit 0; }
+rm -f "$dir/request.stale"
+tab=$(herdr-app status | python3 -I -c 'import json,sys; print(json.load(sys.stdin).get("tab") or "")')
+args=$(python3 -I -c 'import json,sys; print(json.dumps({"direction": "right", "mod": "summit-viewer", "props": {"file": sys.argv[1], "on": None, "tab": sys.argv[2] or None}}))' "$file" "$tab")
+herdr-app do pane.split "$args" >/dev/null
+echo "opened in a new viewer pane: $file"

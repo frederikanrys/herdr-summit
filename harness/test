@@ -1,0 +1,29 @@
+#!/bin/sh
+# harness/test: runs Summit's tests per package.
+#   harness/test summit-files [summit-viewer ...]   those packages
+#   harness/test --changed                          the packages a change touched (vs the upstream branch,
+#                                                   plus uncommitted work); all of them when unsure
+#   harness/test                                    every package
+# Today: each package's unit tests (<package>/tests/*.test.mjs, node --test). The live tests in a private
+# Herdr come with the testing harness (see the map's "Testing strategy per mod").
+set -eu
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+all() { for d in */; do [ -d "$d/mods" ] || [ -d "$d/layouts" ] && printf '%s\n' "${d%/}"; done; }
+if [ "${1:-}" = "--changed" ]; then
+  base=$(git rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+  if [ -z "$base" ]; then pkgs=$(all); else
+    files=$( { git diff --name-only "$base"...HEAD; git diff --name-only HEAD; git ls-files --others --exclude-standard; } | sort -u)
+    # A change to the harness or the repo's root files can touch anything: run all.
+    if printf '%s\n' "$files" | grep -qvE '^summit[a-z-]*/'; then pkgs=$(all)
+    else pkgs=$(printf '%s\n' "$files" | cut -d/ -f1 | sort -u); fi
+  fi
+elif [ $# -gt 0 ]; then pkgs=$*
+else pkgs=$(all); fi
+status=0
+for p in $pkgs; do
+  [ -d "$p" ] || { echo "test: no package $p" >&2; status=1; continue; }
+  set -- "$p"/tests/*.test.mjs
+  if [ -e "$1" ]; then echo "== $p"; node --test "$@" || status=1; else echo "== $p: no unit tests yet"; fi
+done
+exit $status

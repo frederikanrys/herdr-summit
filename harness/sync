@@ -1,0 +1,23 @@
+#!/bin/sh
+# harness/sync: copies every Summit package into a Herdr home, which reloads the mods it sees change.
+# Real files, never symlinks: through a link Herdr misses icons and later edits. Each mod folder is
+# updated in place (Herdr keeps watching the folder it first loaded); files Herdr writes itself
+# (*.d.ts, jsconfig.json) are left alone. Run after an edit; the git hooks run it after a pull or checkout.
+# HERDR_APP_HOME picks the home (default ~/.config/herdr-app).
+set -eu
+repo=$(cd "$(dirname "$0")/.." && pwd)
+home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
+[ -d "$home" ] || { echo "sync: no Herdr home at $home" >&2; exit 1; }
+n=0
+for mod in "$repo"/*/mods/*/; do
+  name=$(basename "$mod")
+  mkdir -p "$home/mods/$name"
+  rsync -a --delete --exclude '*.d.ts' --exclude jsconfig.json --exclude __pycache__ --exclude .DS_Store --exclude '*.error' "$mod" "$home/mods/$name/"
+  n=$((n + 1))
+done
+for layout in "$repo"/*/layouts/*.json; do
+  [ -e "$layout" ] || continue
+  mkdir -p "$home/layouts"
+  cmp -s "$layout" "$home/layouts/$(basename "$layout")" || cp "$layout" "$home/layouts/$(basename "$layout")"
+done
+echo "sync: $n mods and the layouts copied into $home"

@@ -1,0 +1,4 @@
+#!/bin/sh
+# After a branch checkout ($3 = 1): copy the packages into Herdr.
+[ "${3:-0}" = 1 ] || exit 0
+exec "$(git rev-parse --show-toplevel)/harness/sync"
