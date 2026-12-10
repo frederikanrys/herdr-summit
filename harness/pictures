@@ -40,7 +40,8 @@ panel files   # Files starts the first time it shows; it takes the open requests
 for s in $scenes; do
   step "$s"
   case $s in
-    summit) panel files; open_file README.md; viewer_pane; picture summit; close_viewer ;;
+    summit) panel files; open_file README.md; viewer_pane; ask summit-viewer '[{"op": "preview", "on": true}]'; sleep 1
+            picture summit; ask summit-viewer '[{"op": "preview", "on": false}]'; close_viewer ;;
     files) panel files; open_file src/app/status-board.component.ts; viewer_pane; picture summit-files; close_viewer ;;
     viewer) panel none; open_file docs/architecture.md; viewer_pane; ask summit-viewer '[{"op": "preview", "on": true}]'; sleep 1
             picture summit-viewer; ask summit-viewer '[{"op": "preview", "on": false}]'; close_viewer ;;
