@@ -1,0 +1,22 @@
+# The unit tests of every package, on macOS (Summit is macOS only). The live tests need a running
+# Herdr and stay local: harness/test runs them before a pull request and a release.
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  unit:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "22"
+      - name: Unit tests
+        run: |
+          git config --global user.name "CI"
+          git config --global user.email "ci@example.com"
+          harness/test --unit

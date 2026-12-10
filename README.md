@@ -2,7 +2,17 @@
 
 An IntelliJ-style workspace for [Herdr](https://herdr.dev): a Files panel and a viewer beside the terminals, Go to File (Shift twice), Find in Files (⌘⇧F), spaces with their sessions and groups, and a Git panel. One layout, and each feature also installable on its own layout.
 
-**In preparation.** Install instructions, the packages' READMEs and recipes come before the first release.
+## Install
+
+The whole window: ask your Herdr agent
+
+> Add the Herdr layout at https://github.com/frederikanrys/herdr-summit/tree/main/summit
+
+One feature on your own layout: ask it to add that package's folder, for example
+
+> Add the Herdr mod at https://github.com/frederikanrys/herdr-summit/tree/main/summit-go-to-file
+
+The agent follows the package's `RECIPE.md`: it says what the mods run before copying anything, and asks before replacing a key you use. macOS only.
 
 ## The packages
 
@@ -23,3 +33,8 @@ An IntelliJ-style workspace for [Herdr](https://herdr.dev): a Files panel and a 
 - `harness/test <package>` runs a package's tests; `harness/test --changed` those of the packages you touched; `harness/test` all.
 - `git config core.hooksPath .githooks` once per clone: syncs after a pull or checkout, tests the changed packages before a push.
 - Words used here: [GLOSSARY.md](GLOSSARY.md).
+- How to contribute, test and release: [CONTRIBUTING.md](CONTRIBUTING.md). What each mod runs: [SECURITY.md](SECURITY.md).
+
+## Licence
+
+MIT ([LICENSE](LICENSE)). Files changed from Herdr's own mods stay under Apache-2.0, and the Git panel is a fork of git-graph (MIT): see [NOTICE](NOTICE).

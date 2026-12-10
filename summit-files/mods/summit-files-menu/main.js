@@ -1,3 +1,4 @@
+// Changed from Herdr's "menu" and "confirm" mods (herdr.dev), Apache License 2.0: see LICENSE-herdr.txt. The changes are Summit's (MIT).
 // The Files panel's right-click menu (mod summit-files), opened as a popup with
 // props { items: ([label, action, disabled?] | "-")[], target: { panel, abs, path, dir } }.
 // The panel decides the items and runs the action: the pick goes back as shared

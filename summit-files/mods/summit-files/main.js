@@ -1,3 +1,4 @@
+// Changed from Herdr's "files" mod (herdr.dev), Apache License 2.0: see LICENSE-herdr.txt. The changes are Summit's (MIT).
 // A lazy file browser for the focused pane's folder, with bounded read-only previews.
 // Clicking a file opens it in a viewer pane beside the terminals (mod summit-viewer, from the
 // summit-viewer package, which Files needs: without it a notice says so and nothing opens), reusing

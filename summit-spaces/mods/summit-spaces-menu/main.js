@@ -1,3 +1,4 @@
+// Changed from Herdr's "menu" mod (herdr.dev), Apache License 2.0: see LICENSE-herdr.txt. The changes are Summit's (MIT).
 // summit-spaces' menus and its group-name dialog, by props().view:
 //   "space" { id }   a space's right-click: Herdr's space items (as mods/menu has them: Rename,
 //                    worktrees, Close) with Move to group, Remove from group and New group….

@@ -1,3 +1,4 @@
+// Changed from Herdr's "prompt" and "confirm" mods (herdr.dev), Apache License 2.0: see LICENSE-herdr.txt. The changes are Summit's (MIT).
 // The Files panel's questions (mod summit-files): a name for New file, New folder and Rename, or a
 // yes for Delete. Opened as a dialog with props { mode: "new-file" | "new-folder" | "rename" |
 // "delete", title, value, dir, target: { panel, abs, path, dir } }. The panel does the work: the

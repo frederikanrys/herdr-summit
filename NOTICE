@@ -1,0 +1,29 @@
+Summit
+Copyright (c) 2026 Frederik Anrys
+
+Summit's own code is under the MIT licence (LICENSE). Some files started as copies of other
+projects' code and keep those projects' licences, as listed below.
+
+Herdr (https://herdr.dev), Apache License 2.0 (LICENSE-herdr.txt)
+  These files are derived from mods and layouts that ship with Herdr, and have been changed:
+  - summit/layouts/summit.json             from Herdr's "main" layout (0.1.16)
+  - summit-files/mods/summit-files/main.js from Herdr's "files" mod
+  - summit-spaces/mods/summit-spaces/main.js from Herdr's "spaces" mod
+  - summit-tabs/mods/summit-tabs/main.js   from Herdr's "tabs" mod (0.1.20)
+  - summit-files/mods/summit-files-menu/main.js, summit-files/mods/summit-files-dialog/main.js
+    and summit-spaces/mods/summit-spaces-menu/main.js
+                                           partly from Herdr's "menu", "prompt" and "confirm" mods
+  Each changed JavaScript file says at its top that it was changed, and its mod folder holds a
+  copy of LICENSE-herdr.txt; the layout records its origin in "cloned_from".
+
+git-graph for Herdr (https://github.com/rabeeh-ta/herdr-git-graph), MIT
+  - summit-git/mods/summit-git/            a fork of v0.3.3, changed (LICENSE-git-graph.txt)
+  - summit-files/mods/summit-file-history/lanes.js  copied unchanged (LICENSE-lanes.txt)
+
+Manygit (https://github.com/rabeeh-ta/manygit)
+  - summit-git/mods/summit-git/repos.js    follows Manygit's repository scan and folder list;
+                                           no code copied
+
+Lucide icons (https://lucide.dev), ISC
+  - the SVG icons in summit-files, summit-git, summit-go-to-file, summit-spaces and summit-viewer
+    (LICENSE-lucide.txt next to them)

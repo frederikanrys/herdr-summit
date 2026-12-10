@@ -1,3 +1,4 @@
+// Changed from Herdr's "tabs" mod (herdr.dev), Apache License 2.0: see LICENSE-herdr.txt. The changes are Summit's (MIT).
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex, ScrollHandle } from "gpui-base";
 import { spaces, panes, run, openOverlay, theme, window, shared, layout, settings, exec, appHome, readTextFile, watchFolder, checking } from "herdr";
