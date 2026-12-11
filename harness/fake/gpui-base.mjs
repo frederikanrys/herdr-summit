@@ -40,7 +40,9 @@ function textState(opts = {}) {
 
 export const InputState = { new: (opts) => textState(opts) };
 export const EditorState = { new: (opts) => textState(opts) };
+export const TextareaState = { new: (opts) => textState(opts) };
 export const Input = { new: (state) => element("Input", { state }) };
+export const Textarea = { new: (state) => element("Textarea", { state }) };
 export const Editor = { new: (state) => element("Editor", { state }) };
 export const TextView = { markdown: (id, text) => element("TextView", { markdown: text }).id(id) };
 export const Scrollbar = new Proxy({}, { get: (_t, name) => (...args) => element(`Scrollbar.${String(name)}`, { args }) });

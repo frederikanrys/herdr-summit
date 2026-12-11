@@ -17,13 +17,16 @@
 // Follows the file live; relative links in markdown and HTML open in place, with Back.
 // Opened at a line ({ line, find } in the props or the request, from Find in Files): code selects
 // that line's match; a rendered page opens the find bar on the text instead.
+// Editing in the preview (a local markdown file): a task's box, drawn here, ticks it on a click; a
+// double-click turns a block into a field with the block's markdown, rendered again on Esc or a
+// press elsewhere (emptied, the block goes). They save as typing in the editor does.
 // ⌘F finds in what's shown (after IntelliJ's find bar, the common parts): match case; Enter
 // and ⇧Enter (or ⌘G, ⇧⌘G) step through and put the keyboard on the match, Esc closes. Code and text select each match; rendered markdown
 // highlights them; a diff highlights the lines and scrolls to them.
 import { View, div, image, svg } from "gpui-kit";
-import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar, v_virtual_list, InputState, Input, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
+import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar, v_virtual_list, InputState, Input, TextareaState, Textarea, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
 import { props, shared, setShared, run, theme, settings, readTextFile, writeTextFile, watchFolder, exec, window, checking, appHome, notify, nextCommand, layout, panes } from "herdr";
-import { diffRows, findIn, blocksOf, prepareMarkdown } from "./text.js";
+import { diffRows, findIn, prepareMarkdown, rawBlocks, withoutBlock, taskRows, toggleTask } from "./text.js";
 
 const dirname = (p) => p.replace(/[\\/][^\\/]*$/, "") || "/";
 const basename = (p) => p.split(/[\\/]/).pop();
@@ -111,7 +114,7 @@ export default class Viewer extends View {
         const r = await exec("sh", ["-c", 'mv "$1/summit-viewer.json" "$1/summit-viewer.taken" 2>/dev/null && cat "$1/summit-viewer.taken" && rm -f "$1/summit-viewer.taken"', "take", dir]).catch(() => null);
         let ops = [];
         try { ops = r?.code === 0 && r.stdout.trim() ? JSON.parse(r.stdout) : []; } catch {}
-        for (const op of Array.isArray(ops) ? ops : [ops]) if (op?.op === "preview" && Boolean(op.on) !== this.preview) this.togglePreview();
+        for (const op of Array.isArray(ops) ? ops : [ops]) if (op?.op === "preview" && Boolean(op.on) !== this.preview) this.togglePreview(cx);
         cx.notify();
         try { await watchFolder(dir); } catch { return; }
       }
@@ -147,7 +150,7 @@ export default class Viewer extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        if (/find$/.test(c)) this.openFind();
+        if (/find$/.test(c)) this.openFind(cx);
         else if (c === "focus" && !this.finding) this.handle.focus();
         cx.notify();
       }
@@ -348,7 +351,8 @@ export default class Viewer extends View {
   // ---- editing ----
 
   // Flips between the editor and the rendered draft; back in the editor, typing goes on there.
-  togglePreview() {
+  togglePreview(cx) {
+    this.finishBlock(cx);
     this.preview = !this.preview;
     try { localStorage.setItem("preview", this.preview ? "1" : "0"); } catch { /* remembered for this session only */ }
     if (!this.preview) this.draft?.focus();
@@ -368,6 +372,7 @@ export default class Viewer extends View {
   }
 
   stopEditing() {
+    this.dropBlock();
     this.draft?.release(); this.draft = null; this.base = null;
     this.conflict = null; this.changedOnDisk = false; this.pending = null;
   }
@@ -377,6 +382,7 @@ export default class Viewer extends View {
     if (text === this.base) { this.changedOnDisk = false; return; }
     if (text === null || text.includes("\0")) { this.changedOnDisk = true; return; }
     if (this.dirty()) { this.changedOnDisk = text !== this.draft.value(); return; }
+    this.dropBlock();
     this.base = text; this.draft.set_value(text); this.show(text); this.changedOnDisk = false;
   }
 
@@ -439,6 +445,82 @@ export default class Viewer extends View {
     });
   }
 
+  // ---- editing in the preview ----
+
+  previewEditable() { return Boolean(this.draft) && this.kind === "markdown" && this.preview; }
+
+  // The source's blocks, each prepared to draw, and where its markdown starts in them all joined
+  // (what find searches).
+  // An editable page also gets each block's task rows (taskRows), to draw boxes that can be clicked.
+  previewBlocks(text) {
+    const editable = this.previewEditable();
+    if (this.blockCache?.text === text && this.blockCache.editable === editable) return this.blockCache.list;
+    let at = 0;
+    const list = rawBlocks(text).map(([a, b], k) => {
+      const md = prepareMarkdown(text.slice(a, b), { frontmatter: k === 0 });
+      const block = { a, b, md, mdStart: at, rows: editable ? taskRows(text.slice(a, b), a) : null };
+      at += md.length;
+      return block;
+    });
+    this.blockCache = { text, editable, list };
+    return list;
+  }
+
+  // A task's box clicked: `at` is where its "[" is in the source. Saved as typing is.
+  toggle(at, cx) {
+    const next = this.draft ? toggleTask(this.draft.value(), at) : null;
+    if (next === null) return;
+    this.draft.set_value(next);
+    this.autosave(cx);
+  }
+
+  // A double-click on a block: it is edited, with the cursor at the end of the line pressed (from
+  // how far down the block the press was).
+  editBlockAt(block, e, cx) {
+    const lines = this.draft.value().slice(block.a, block.b).replace(/\s+$/, "").split("\n");
+    const y = e.local_position?.y, h = e.bounds?.height;
+    const i = y >= 0 && h > 0 ? Math.min(lines.length - 1, Math.floor((y / h) * lines.length)) : 0;
+    const at = block.a + lines.slice(0, i + 1).join("\n").length;
+    this.startBlock(at, at, cx);
+  }
+
+  // The block holding source offset `from` becomes a field with its markdown (without its blank
+  // lines); [from, to) is selected in it. Typing there changes the draft as it goes.
+  startBlock(from, to, cx) {
+    this.finishBlock(cx);
+    const text = this.draft.value(), blocks = rawBlocks(text);
+    const block = blocks.find(([a, b]) => from >= a && from < b) ?? blocks[blocks.length - 1];
+    const a = block?.[0] ?? 0, content = block ? text.slice(block[0], block[1]).replace(/\s+$/, "") : "";
+    const prefix = text.slice(0, a), suffix = text.slice(a + content.length);
+    const state = TextareaState.new({ value: content });
+    state.set_auto_grow(1, 40);
+    state.on("change", (_e, cx) => {
+      if (this.blockEdit?.state !== state) return;
+      this.draft.set_value(prefix + state.value() + suffix);
+      this.autosave(cx); cx.notify();
+    });
+    // The press that started it may move the keyboard on as it ends: a blur straight away doesn't count.
+    const started = Date.now();
+    state.on("blur", (_e, cx) => { if (this.blockEdit?.state === state && Date.now() - started > 300) { this.finishBlock(cx); cx.notify(); } });
+    this.blockEdit = { state, a, prefix, suffix };
+    state.focus();
+    const at = (n) => Math.max(0, Math.min(content.length, n - a));
+    state.set_selected_range({ start: at(from), end: at(to ?? from) });
+    cx?.timer.after(50, () => { if (this.blockEdit?.state === state) state.focus(); });
+  }
+
+  // Back to the rendered page; a block left empty goes, with its blank line.
+  finishBlock(cx) {
+    const edit = this.blockEdit;
+    if (!edit) return;
+    this.blockEdit = null;
+    if (this.draft && !edit.state.value().trim()) { this.draft.set_value(withoutBlock(edit.prefix, edit.suffix)); this.autosave(cx); }
+    cx?.timer.after(1, () => edit.state.release());
+  }
+
+  // Ends a block's editing as the draft goes or follows the disk (its text is in the draft already).
+  dropBlock() { this.blockEdit?.state.release(); this.blockEdit = null; }
+
   // [[Note]] or [[folder/Note]]: the first Note.md in the repo (else the file's folder),
   // preferring one whose path ends in the given folders.
   openWiki(target, cx) {
@@ -492,7 +574,7 @@ export default class Viewer extends View {
   // "mod:summit-viewer") while the focus is inside it. The code editor takes it when clicked; the
   // header, a rendered page, an image and a diff don't, so a press on them gives it to the viewer.
   grab() {
-    return (_e, cx) => { if (!this.finding) this.handle.focus(); };
+    return (_e, cx) => { if (!this.finding && !this.blockEdit) this.handle.focus(); };
   }
 
   // Selects this file in the Files panel (summit-files), as a Cmd-click on a path does (summit-file-link).
@@ -522,7 +604,8 @@ export default class Viewer extends View {
 
   // ---- find ----
 
-  openFind() {
+  openFind(cx) {
+    this.finishBlock(cx);
     this.finding = true;
     const v = this.findInput.value();
     this.findInput.focus();
@@ -557,7 +640,7 @@ export default class Viewer extends View {
     const mode = this.findMode(), query = this.findInput.value();
     let text = "";
     if (mode === "code") text = (this.draft ?? this.code).value();
-    else if (mode === "preview") text = prepareMarkdown(this.draft ? this.draft.value() : this.text);
+    else if (mode === "preview") text = this.previewBlocks(this.draft ? this.draft.value() : this.text).map((b) => b.md).join("");
     else if (mode === "diff") text = this.rows.map((r) => r.text).join("\n");
     const key = JSON.stringify([mode, query, this.findOpts]) + text.length;
     if (this.found?.key === key && this.found.text === text) return this.found.list;
@@ -602,8 +685,8 @@ export default class Viewer extends View {
     }
     else if (mode === "diff") this.diffScroll.scroll_to_item(m[2], "center");
     else if (mode === "preview") {
-      const text = this.draft ? this.draft.value() : this.text;
-      const k = blocksOf(prepareMarkdown(text)).findIndex(([a, b]) => m[0] >= a && m[0] < b);
+      const blocks = this.previewBlocks(this.draft ? this.draft.value() : this.text);
+      const k = blocks.findIndex((b) => m[0] >= b.mdStart && m[0] < b.mdStart + b.md.length);
       if (k >= 0) this.previewScroll.scroll_to_item(k);
     }
   }
@@ -644,21 +727,84 @@ export default class Viewer extends View {
   rendered(id, text) {
     const area = v_flex().id(`${id}-scroll`).flex_1().min_w(0).min_h(0).overflow_y_scrollbar().px(24).py(16).on_mouse_down("left", this.grab())
       .when(window()?.platform === "macos", (el) => el.font_family(PROSE_FONT));
-    if (this.kind !== "markdown" || !this.finding) {
-      const view = this.kind === "markdown" ? TextView.markdown(id, prepareMarkdown(text)) : TextView.html(id, text);
-      return area.child(view.selectable(true).on_link_click((url, cx) => this.link(url, cx)));
-    }
-    // Finding: one view per block, matches highlighted, scrolled to the current one's block.
-    const t = theme(), source = prepareMarkdown(text), list = this.matches(), blocks = blocksOf(source);
-    this.blocks = blocks;
-    return area.track_scroll(this.previewScroll).children(blocks.map(([a, b], k) => {
-      let view = TextView.markdown(`${id}-b${k}`, source.slice(a, b));
+    if (this.kind !== "markdown") return area.child(TextView.html(id, text).selectable(true).on_link_click((url, cx) => this.link(url, cx)));
+    const editable = this.previewEditable();
+    if (!editable && !this.finding) return area.child(this.pageView(id, { md: prepareMarkdown(text) }));
+    // One view per block: find highlights its matches and scrolls to a block; an editable page
+    // knows which block was double-clicked, and draws the one being edited as a field.
+    const t = theme(), list = this.matches(), edit = editable ? this.blockEdit : null;
+    const editEnd = edit ? edit.a + edit.state.value().length : -1, views = [];
+    let placed = !edit;
+    const field = () => { if (!placed) { placed = true; views.push(this.blockEditor(t)); } };
+    this.previewBlocks(text).forEach((block, k) => {
+      if (edit && block.a >= edit.a && block.a < editEnd) { field(); return; }
+      if (edit && block.a >= editEnd) field();
+      const a = block.mdStart, b = a + block.md.length, marks = [];
       list.forEach(([s, e], i) => {
         if (e <= a || s >= b) return;
-        view = view.highlight_range(Math.max(s, a) - a, Math.min(e, b) - a, i === this.findAt ? t.ansi3 + "cc" : t.ansi3 + "55");
+        marks.push([Math.max(s, a) - a, Math.min(e, b) - a, i === this.findAt ? t.ansi3 + "cc" : t.ansi3 + "55"]);
       });
-      return view.selectable(true).on_link_click((url, cx) => this.link(url, cx));
-    }));
+      views.push(this.pageView(`${id}-b${k}`, block, marks));
+    });
+    field();
+    // Separate views lose the space markdown puts between blocks: put it back.
+    return area.track_scroll(this.previewScroll).gap(12).children(views);
+  }
+
+  // One view of the page: a block of the source, as markdown (seg.md). In an
+  // editable preview a double-click edits the block.
+  pageView(id, seg, marks = []) {
+    if (seg.rows && !this.finding && this.previewEditable()) return this.wrapBlock(id, seg, this.taskView(id, seg));
+    let view = TextView.markdown(id, seg.md);
+    for (const [s, e, color] of marks) view = view.highlight_range(s, e, color);
+    view = view.selectable(true).on_link_click((url, cx) => this.link(url, cx));
+    if (!this.previewEditable()) return view;
+    return this.wrapBlock(id, seg, view);
+  }
+
+  // A block's view in an editable page: a double-click on it (not on a box) edits the block.
+  wrapBlock(id, seg, view) {
+    return div().id(`${id}-wrap`).w_full()
+      .on_mouse_down("left", (e, cx) => {
+        if (e.click_count !== 2 || Date.now() - (this.boxPressedAt ?? 0) < 400) return;
+        this.editBlockAt(seg, e, cx); cx.stop_propagation(); cx.notify();
+      })
+      .child(view);
+  }
+
+  // A block with tasks: each task a row with its box, drawn here because TextView's own box doesn't
+  // report clicks, and its text as markdown; what lies between them as markdown.
+  taskView(id, seg) {
+    const t = theme();
+    const text = (key, md) => TextView.markdown(key, prepareMarkdown(md, { frontmatter: false })).selectable(true).on_link_click((url, cx) => this.link(url, cx));
+    return v_flex().w_full().gap(4).children(seg.rows.map((r, i) => r.kind === "md" ? text(`${id}-r${i}`, r.text)
+      : h_flex().w_full().items_start().gap(8).pl(r.level * 26)
+        .child(this.taskBox(r, t))
+        .child(div().flex_1().min_w(0).child(text(`${id}-r${i}`, r.text || " ")))));
+  }
+
+  // A box like TextView's (a rounded square; done: filled with the accent and a tick), a bit larger,
+  // in a 24px target that lights up under the pointer.
+  taskBox(r, t) {
+    return div().id(`task-${r.at}`).flex_none().size(24).flex().items_center().justify_center().rounded(5).cursor_pointer()
+      .hover((s) => s.bg(t.hover)).tooltip(r.checked ? "Mark as not done" : "Mark as done")
+      .on_mouse_down("left", () => { this.boxPressedAt = Date.now(); })
+      .on_click((_e, cx) => { this.toggle(r.at, cx); cx.notify(); })
+      .child(div().size(17).rounded(4).flex().items_center().justify_center()
+        .when(r.checked, (el) => el.bg(t.accent).child(svg("mods/summit-viewer/check.svg").size(12).text_color(t.accent_foreground)))
+        .when(!r.checked, (el) => el.border(2).border_color(t.muted)));
+  }
+
+  // The field a block is edited in: its markdown, in the terminal's font.
+  blockEditor(t) {
+    return div().id("viewer-block").w_full().my(6).p(8).rounded(6).border(1).border_color(t.accent).bg(t.surface)
+      .font_family(settings().font_family ?? "JetBrains Mono").text_size(13)
+      .on_mouse_down_out((_e, cx) => { this.finishBlock(cx); cx.notify(); })
+      .on_key_down((e, cx) => {
+        if (e.keystroke !== "escape") return;
+        this.finishBlock(cx); this.handle.focus(); cx.stop_propagation(); cx.notify();
+      })
+      .child(Textarea.new(this.blockEdit.state).w_full());
   }
 
   diffRow({ kind, number, text }, t, hit = null) {
@@ -739,11 +885,11 @@ export default class Viewer extends View {
 
     return v_flex().id("summit-viewer").track_focus(this.handle).size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(14)
       .on_key_down((e, cx) => {
-        if (e.keystroke === "cmd-f") { this.openFind(); cx.stop_propagation(); cx.notify(); }
+        if (e.keystroke === "cmd-f") { this.openFind(cx); cx.stop_propagation(); cx.notify(); }
         else if (e.keystroke === "escape" && this.finding) { this.closeFind(); cx.stop_propagation(); cx.notify(); }
         else if ((e.keystroke === "cmd-g" || e.keystroke === "cmd-shift-g") && this.finding) { this.step(e.keystroke === "cmd-g" ? 1 : -1, cx); cx.stop_propagation(); cx.notify(); }
         else if (e.keystroke === "cmd-s" && editing) { this.save(cx); cx.stop_propagation(); }
-        else if (e.keystroke === "cmd-e" && renderable && (editing || (this.text !== null && !this.error))) { this.togglePreview(); cx.stop_propagation(); cx.notify(); }
+        else if (e.keystroke === "cmd-e" && renderable && (editing || (this.text !== null && !this.error))) { this.togglePreview(cx); cx.stop_propagation(); cx.notify(); }
       })
       .child(h_flex().id("viewer-header").h(36).flex_none().px(12).gap(8).items_center().border_b(1).border_color(t.border).on_mouse_down("left", this.grab())
         // Follow in Files, on the far left: on, every file shown here is selected in Files too.
@@ -763,8 +909,9 @@ export default class Viewer extends View {
         .when(editing, (el) => el
           .child(div().flex_none().text_size(12).text_color(this.conflict ? t.ansi1 : t.dim)
             .child(this.conflict ? "Not saved" : this.saving ? "Saving…" : dirty ? "Editing" : this.savedOnce ? "Saved" : ""))
-          .when(renderable, (el) => el.child(button("viewer-swap", this.preview ? "Edit ⌘E" : "Preview ⌘E", () => this.togglePreview()))))
-        .when(!editing && renderable && this.text !== null && !this.error, (el) => el.child(button("viewer-toggle", this.preview ? "Source ⌘E" : "Preview ⌘E", () => this.togglePreview())))
+          .when(renderable, (el) => el.child(button("viewer-swap", this.preview ? "Edit ⌘E" : "Preview ⌘E", (cx) => this.togglePreview(cx))
+            .when(this.preview && this.kind === "markdown", (el) => el.tooltip("Edit the source. In the preview: double-click a block to edit it")))))
+        .when(!editing && renderable && this.text !== null && !this.error, (el) => el.child(button("viewer-toggle", this.preview ? "Source ⌘E" : "Preview ⌘E", (cx) => this.togglePreview(cx))))
         // A diff's own file, in this pane (Back returns to the diff).
         .when(Boolean(this.diff) && !this.diff.untracked, (el) => el.child(button("viewer-file", "File", (cx) => this.go(this.file, this.on, cx, true))))
         // Finder: macOS only (open -R selects the file in a Finder window).
