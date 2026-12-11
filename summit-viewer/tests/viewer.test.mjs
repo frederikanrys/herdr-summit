@@ -1,7 +1,7 @@
 // The viewer: diffs as rows, find's matches, markdown cut into blocks and prepared for TextView.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, findIn, blocksOf, prepareMarkdown } from "../mods/summit-viewer/text.js";
+import { diffRows, findIn, blocksOf, prepareMarkdown, rawBlocks, withoutBlock, taskRows, toggleTask } from "../mods/summit-viewer/text.js";
 
 test("a diff numbers kept and added lines by the new file, removed ones by the old", () => {
   const rows = diffRows("diff --git a/x b/x\n@@ -10,3 +10,3 @@ fn\n keep\n-old\n+new\n");
@@ -29,4 +29,43 @@ test("Obsidian markdown: wiki links become links, callouts a titled quote, front
   assert.match(out, /\| title \| X \|/);
   assert.match(out, /\*\*📝 Hi\*\*/);
   assert.match(out, /\[alias\]\(wiki:Some%20Note\)/);
+});
+
+
+
+
+
+test("task boxes are left for TextView to draw", () => {
+  assert.equal(prepareMarkdown("- [ ] milk\n- [x] bread"), "- [ ] milk\n- [x] bread");
+});
+
+test("source blocks keep frontmatter whole, even with a blank line in it", () => {
+  const src = "---\ntitle: X\n\ntags: a\n---\n# Title\n\npara\n";
+  const blocks = rawBlocks(src).map(([a, b]) => src.slice(a, b));
+  assert.equal(blocks.join(""), src);
+  assert.deepEqual(blocks.map((b) => b.split("\n")[0]), ["---", "# Title", "para"]);
+});
+
+test("an emptied block goes with its blank line", () => {
+  assert.equal(withoutBlock("# A\n\n", "\n\npara\n"), "# A\n\npara\n");
+  assert.equal(withoutBlock("# A\n\n", "\n"), "# A\n");
+  assert.equal(withoutBlock("", "\n\npara"), "para");
+});
+
+test("a block with tasks is cut into task rows (with where their box is) and plain markdown", () => {
+  const src = "Shopping:\n- [ ] milk\n  from the farm\n    - [x] bread **fresh**\n- plain item";
+  const rows = taskRows(src, 100);
+  assert.deepEqual(rows.map((r) => r.kind), ["md", "task", "task", "md"]);
+  assert.equal(rows[0].text, "Shopping:");
+  assert.deepEqual([rows[1].checked, rows[1].level, rows[1].text, rows[1].at], [false, 0, "milk\nfrom the farm", 100 + src.indexOf("[ ] milk")]);
+  assert.deepEqual([rows[2].checked, rows[2].level, rows[2].text], [true, 1, "bread **fresh**"]);
+  assert.equal(rows[3].text, "- plain item");
+  assert.equal(taskRows("no tasks here", 0), null);
+  assert.equal(taskRows("```\n- [ ] code\n```", 0), null, "not in code");
+});
+
+test("ticking flips only a real box", () => {
+  assert.equal(toggleTask("- [ ] a", 2), "- [x] a");
+  assert.equal(toggleTask("- [X] a", 2), "- [ ] a");
+  assert.equal(toggleTask("- a", 2), null);
 });

@@ -5,7 +5,8 @@ ART=${ART:-${TMPDIR:-/tmp}/summit-live/summit-viewer}
 . "$(dirname "$0")/../../harness/live/lib.sh"
 
 LIVE_SHARED='"summit-viewer.follow": true' start_herdr summit-viewer
-fx=$(workspace "README.md=# Workspace\\nA needle in the readme.\\n" "src/app.ts=export const needle = 1;\\n" "docs/deep/inner/note.md=deep\\n")
+fx=$(workspace "README.md=# Workspace\\nA needle in the readme.\\n" "src/app.ts=export const needle = 1;\\n" "docs/deep/inner/note.md=deep\\n" \
+  "docs/todo.md=---\\ntitle: Todo\\n---\\n# Todo\\n\\n- [ ] milk\\n  - [x] semi-skimmed\\n- [x] bread **fresh**\\n- [ ] a longer task that should wrap onto a second line when the pane is narrow enough to need it\\n\\nA paragraph after the list.\\n\\n> [!note] Shop\\n> See [[README]].\\n")
 printf '# Workspace\nA needle in the readme, changed.\n' > "$fx/README.md"
 open_space "$fx"
 step "Viewer (workspace $fx)"
@@ -26,6 +27,10 @@ print(json.dumps(p))' "$1" "$TAB" "$fx" "$2" ${3+"$3"})
 
 p=$(viewer file src/app.ts needle); sleep 2; noerr "code file with find" code; herdr-app do pane.close --pane "$p" >/dev/null
 p=$(viewer file README.md needle); sleep 2; noerr "markdown with find" markdown; herdr-app do pane.close --pane "$p" >/dev/null
+p=$(viewer file docs/todo.md); sleep 2
+printf '[{"op": "preview", "on": true}]' > "$HERDR_APP_HOME/data/smoke/summit-viewer.json"; sleep 2
+noerr "a task list in the editable preview" todo-preview
+printf '[{"op": "preview", "on": false}]' > "$HERDR_APP_HOME/data/smoke/summit-viewer.json"; sleep 1; herdr-app do pane.close --pane "$p" >/dev/null
 p=$(viewer diff README.md); sleep 2; noerr "diff of the uncommitted README" diff; herdr-app do pane.close --pane "$p" >/dev/null
 p=$(viewer file docs/deep/inner/note.md); sleep 2
 same "without Files, Follow reveals nothing (it's on in the seeded state)" "$(state reveal 'd.get("file","")')" ""

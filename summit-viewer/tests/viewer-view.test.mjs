@@ -2,7 +2,7 @@
 // and opening a file from a request.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { world, reset, installed, mount, find, textOf, fireTimers } from "../../harness/fake/index.mjs";
+import { world, reset, installed, mount, find, textOf, fireTimers, nodeOf } from "../../harness/fake/index.mjs";
 
 const MOD = new URL("../mods/summit-viewer/main.js", import.meta.url);
 
@@ -79,4 +79,82 @@ test("Viewer panes are named Viewer, not after the mod's folder; a name someone 
   view.render(); await fireTimers();
   const renames = world.runs.filter((r) => r.name === "pane.rename").map((r) => r.args);
   assert.deepEqual(renames, [{ pane: "pv", name: "Viewer" }]);
+});
+
+// ---- editing in the preview ----
+
+const PAGE = "viewer-live-/work/todo.md";
+// A markdown file open in the preview, ready to edit.
+async function previewing(text) {
+  world.files["/work/todo.md"] = text;
+  const view = await mount(MOD, { tab: "t1", file: "/work/todo.md" });
+  await view.click("viewer-swap");
+  return view;
+}
+// The page is one view per block: the id of the one whose text matches, and that text.
+function block(view, re) {
+  const tree = view.render();
+  for (let k = 0; k < 50; k++) {
+    const el = find(tree, `${PAGE}-b${k}-wrap`) ?? find(tree, `${PAGE}-b${k}`);
+    if (el && re.test(textOf(el))) return { id: `${PAGE}-b${k}`, md: textOf(el) };
+  }
+  throw new Error(`no block matching ${re}`);
+}
+const saved = async () => { await fireTimers(); return world.files["/work/todo.md"]; };
+const press = (count, y = 0, height = 100) => ({ click_count: count, position: { x: 0, y }, local_position: { x: 0, y }, bounds: { x: 0, y: 0, width: 400, height }, modifiers: {} });
+
+test("a click on a task's box ticks it in the file, and another unticks it", async () => {
+  const view = await previewing("# Todo\n\n- [ ] milk\n- [ ] bread\n");
+  const at = "# Todo\n\n- [ ] milk\n- ".length;
+  assert.ok(find(view.render(), `task-${at}`), "a box for bread");
+  await view.click(`task-${at}`);
+  assert.equal(await saved(), "# Todo\n\n- [ ] milk\n- [x] bread\n");
+  await view.click(`task-${at}`);
+  assert.equal(await saved(), "# Todo\n\n- [ ] milk\n- [ ] bread\n");
+});
+
+test("a task's text is drawn beside its box, without the box's markdown", async () => {
+  const view = await previewing("- [x] milk **now**\n");
+  assert.match(textOf(find(view.render(), "task-2")) + " " + textOf(view.render()), /milk \*\*now\*\*/);
+  assert.doesNotMatch(textOf(view.render()), /\[x\]/);
+});
+
+test("a double-click on a block turns it into its source, typing there saves, and leaving renders it again", async () => {
+  const view = await previewing("# Title\n\nOld text here.\n\n- item\n");
+  const { id } = block(view, /Old text/);
+  await view.trigger(`${id}-wrap`, "on_mouse_down:left", press(2));
+  assert.ok(find(view.render(), "viewer-block"), "an editor in place of the block");
+  const state = view.view.blockEdit.state;
+  assert.equal(state.value(), "Old text here.");
+  state.set_value("New text here.\n\nAnd a second paragraph.");
+  state.handlers.change({}, view.cx);
+  await view.trigger("viewer-block", "on_mouse_down_out", press(1));
+  assert.equal(find(view.render(), "viewer-block"), null, "rendered again");
+  assert.equal(await saved(), "# Title\n\nNew text here.\n\nAnd a second paragraph.\n\n- item\n");
+});
+
+test("the cursor goes to the end of the line double-clicked", async () => {
+  const view = await previewing("- one\n- two\n- three\n- four\n");
+  const { id } = block(view, /three/);
+  await view.trigger(`${id}-wrap`, "on_mouse_down:left", press(2, 60, 100)); // 60% down: the third line
+  const { state } = view.view.blockEdit;
+  assert.equal(state.range.start, "- one\n- two\n- three".length);
+});
+
+test("a block emptied in place is removed with its blank line", async () => {
+  const view = await previewing("# Title\n\nGone soon.\n\n- item\n");
+  const { id } = block(view, /Gone/);
+  await view.trigger(`${id}-wrap`, "on_mouse_down:left", press(2));
+  view.view.blockEdit.state.set_value("");
+  view.view.blockEdit.state.handlers.change({}, view.cx);
+  await view.trigger("viewer-block", "on_key_down", { keystroke: "escape", key: "escape", modifiers: {} });
+  assert.equal(await saved(), "# Title\n\n- item\n");
+});
+
+test("a read-only preview (a file on another machine) is one page and edits nothing", async () => {
+  world.files["/work/todo.md"] = "- [ ] milk\n";
+  localStorage.setItem("preview", "1");
+  const view = await mount(MOD, { tab: "t1", file: "/work/todo.md", on: "vps" });
+  const md = nodeOf(find(view.render(), "viewer-/work/todo.md")).markdown;
+  assert.equal(md, "- [ ] milk\n");
 });
