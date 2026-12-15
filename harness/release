@@ -1,0 +1,39 @@
+#!/usr/bin/env node
+// harness/release [--dry-run]
+// Tags and releases every package whose version (its CHANGELOG's newest "## X.Y.Z - date") has no tag
+// yet: an annotated tag <package>-v<version> on this commit, pushed, and a GitHub release with the
+// changelog entry (harness/versions.mjs releaseNotes). A tag that exists without its release gets the
+// release. Run by CI on main once the tests pass; --dry-run says what it would do, anywhere.
+// It needs the tags fetched (git fetch --tags) and `gh` signed in (GH_TOKEN in CI).
+import { execFileSync } from "node:child_process";
+import { packages, versionOf, tagOf, title, releaseNotes } from "./versions.mjs";
+
+const dry = process.argv.includes("--dry-run");
+const sh = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], ...opts }).trim();
+const ok = (cmd, args) => { try { sh(cmd, args); return true; } catch { return false; } };
+
+if (!dry) {
+  // Only what's on main is released: HEAD must be on origin/main (a newer commit may have landed
+  // since CI started; its own run releases what it adds).
+  if (!ok("git", ["merge-base", "--is-ancestor", "HEAD", "origin/main"])) {
+    console.error(`release: HEAD ${sh("git", ["rev-parse", "--short", "HEAD"])} isn't on origin/main; only main is released`); process.exit(1);
+  }
+}
+
+let made = 0;
+for (const p of packages()) {
+  const version = versionOf(p), tag = tagOf(p), name = `${title(p)} ${version}`;
+  const tagged = ok("git", ["rev-parse", "-q", "--verify", `refs/tags/${tag}`]);
+  const released = tagged && ok("gh", ["release", "view", tag, "--json", "tagName"]);
+  if (released) continue;
+  made++;
+  if (dry) { console.log(`would ${tagged ? "release" : "tag and release"} ${tag} (${name})\n${releaseNotes(p).replace(/^/gm, "  | ")}`); continue; }
+  if (!tagged) {
+    sh("git", ["tag", "-a", tag, "-m", name]);
+    sh("git", ["push", "origin", `refs/tags/${tag}`]);
+    console.log(`tagged ${tag}`);
+  }
+  sh("gh", ["release", "create", tag, "--verify-tag", "--title", name, "--notes-file", "-"], { input: releaseNotes(p) });
+  console.log(`released ${name}`);
+}
+if (!made) console.log("release: every package's version is tagged and released");

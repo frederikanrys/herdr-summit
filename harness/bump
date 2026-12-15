@@ -1,0 +1,16 @@
+#!/usr/bin/env node
+// harness/bump <package> <patch | minor | major | X.Y.Z>
+// Releases what's under "## Unreleased" in the package's CHANGELOG: the heading gets the new version
+// and today's date, and the version goes into its mods' mod.json, its README ("Version X.Y.Z.") and,
+// for summit, its RECIPE. Commit that in a pull request; once it's on main and CI passes, the
+// release job tags it <package>-v<version> and makes the GitHub release (harness/release).
+import { packages, bump } from "./versions.mjs";
+
+const [p, kind] = process.argv.slice(2);
+if (!p || !kind) { console.error("usage: harness/bump <package> <patch|minor|major|X.Y.Z>"); process.exit(2); }
+if (!packages().includes(p)) { console.error(`bump: no package ${p} (${packages().join(", ")})`); process.exit(2); }
+try {
+  const { version, changed } = bump(p, kind);
+  console.log(`${p} ${version}\n${changed.map((f) => `  ${f}`).join("\n")}`);
+  console.log("Check the README's \"Requires Herdr … tested on …\" line and the entry's \"Tested on Herdr X.\", then commit.");
+} catch (e) { console.error(`bump: ${e.message}`); process.exit(1); }

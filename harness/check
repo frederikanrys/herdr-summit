@@ -1,0 +1,20 @@
+#!/bin/sh
+# harness/check [package…]: `herdr-app check` on every mod of those packages (all of them by default),
+# as CONTRIBUTING asks before a pull request and CI runs on each one. HERDR_APP names the herdr-app
+# to use (default: the one on PATH).
+set -u
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+app=${HERDR_APP:-herdr-app}
+command -v "$app" >/dev/null 2>&1 || { echo "check: no $app; install Herdr or set HERDR_APP" >&2; exit 2; }
+if [ $# -gt 0 ]; then pkgs=$*; else pkgs=$(for d in summit*/; do [ -d "$d/mods" ] && printf '%s\n' "${d%/}"; done); fi
+status=0
+for p in $pkgs; do
+  for m in "$p"/mods/*/; do
+    [ -f "$m/mod.json" ] || continue
+    m=${m%/}
+    # A check prints WARN lines about tasks a one-shot load strands; only the exit status counts.
+    if out=$("$app" check "$m" 2>&1); then echo "ok    $m"; else echo "FAIL  $m"; printf '%s\n' "$out" | sed 's/^/      /'; status=1; fi
+  done
+done
+exit $status

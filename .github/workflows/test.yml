@@ -1,5 +1,13 @@
-# The unit tests of every package, on macOS (Summit is macOS only). The live tests need a running
-# Herdr and stay local: harness/test runs them before a pull request and a release.
+# Summit's pipeline. On every pull request and push to main:
+#   unit     the unit tests of every package and the repo-wide checks (harness/test --unit), on macOS
+#            (Summit is macOS only), with the versions test keeping mod.json, README and CHANGELOG in step;
+#   check    `herdr-app check` on every mod (harness/check) with the latest Herdr release.
+# On main, once both pass:
+#   release  tags each package whose CHANGELOG version has no tag yet, <package>-v<version>, and makes
+#            its GitHub release from the changelog entry (harness/release). A version is released by
+#            bumping it in a pull request (harness/bump); nothing else is tagged.
+# The live tests need a running Herdr and stay local: harness/test runs them before a pull request
+# and a release (CONTRIBUTING.md).
 name: test
 on:
   push:
@@ -7,9 +15,14 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: test-${{ github.ref }}
+  # A newer push to a pull request replaces its run; runs on main all finish, so each can release.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   unit:
     runs-on: macos-15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: actions/setup-node@v4.4.0
@@ -20,3 +33,36 @@ jobs:
           git config --global user.name "CI"
           git config --global user.email "ci@example.com"
           harness/test --unit
+  check:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4.2.2
+      - name: Herdr (latest release, checksum checked)
+        run: echo "HERDR_APP=$(harness/ci/install-herdr "$RUNNER_TEMP/herdr")" >> "$GITHUB_ENV"
+      - name: herdr-app check on every mod
+        run: harness/check
+  release:
+    needs: [unit, check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4.2.2
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4.4.0
+        with:
+          node-version: "22"
+      - name: Tag and release new package versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898583+github-actions[bot]@users.noreply.github.com"
+          harness/release

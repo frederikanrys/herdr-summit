@@ -66,4 +66,10 @@ finish
 ## `sync` and `test`
 
 - `harness/sync` copies every package into a Herdr home (`HERDR_APP_HOME`, default `~/.config/herdr-app`).
-- `harness/test [--unit] [package…|--changed]` runs the repo-wide checks in `tests/` (the copies packages share, such as Go to File's icons from Files, kept in step), then packages' unit tests and, without `--unit`, their live tests; the pre-push hook runs `--unit --changed`.
+- `harness/test [--unit] [package…|--changed]` runs the repo-wide checks in `tests/` (the copies packages share, such as Go to File's icons from Files, kept in step, and each package's version agreeing across `mod.json`, README and CHANGELOG), then packages' unit tests and, without `--unit`, their live tests; the pre-push hook runs `--unit --changed`.
+- `harness/check [package…]` runs `herdr-app check` on every mod (`HERDR_APP` picks the app). CI runs it with the latest Herdr release, fetched by `ci/install-herdr` with its checksum checked.
+
+## `bump` and `release`: versions and tags
+
+- `harness/bump <package> <patch|minor|major|X.Y.Z>` releases what's under "Unreleased": the CHANGELOG heading gets the version and date, and the version goes into the mods' `mod.json`, the README and, for `summit`, its RECIPE. `versions.mjs` is where these places are read and written.
+- `harness/release [--dry-run]` tags each package whose CHANGELOG version has no tag yet (`<package>-v<version>`, annotated, pushed) and makes its GitHub release from the changelog entry. CI runs it on `main` once the tests pass; it refuses a commit that isn't on `origin/main`.
