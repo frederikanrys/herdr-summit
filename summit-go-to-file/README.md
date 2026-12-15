@@ -15,6 +15,7 @@ It follows [RECIPE.md](RECIPE.md): it tells you what the mod runs before copying
 ## Use
 
 - Shift twice or ⌘⇧O opens it; Enter opens the file in the Summit Viewer.
+- The matched letters light up, in the file name or its folder: type a folder name to find the files in it.
 - Include hidden files adds dot folders and ignored files.
 
 ## Needs

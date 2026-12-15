@@ -26,7 +26,7 @@
 import { View, div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, Editor, EditorState, TextView, Scrollbar, v_virtual_list, InputState, Input, TextareaState, Textarea, VirtualListScrollHandle, ScrollHandle } from "gpui-base";
 import { props, shared, setShared, run, theme, settings, readTextFile, writeTextFile, watchFolder, exec, window, checking, appHome, notify, nextCommand, layout, panes } from "herdr";
-import { diffRows, findIn, prepareMarkdown, rawBlocks, withoutBlock, taskRows, toggleTask } from "./text.js";
+import { diffRows, findIn, prepareMarkdown, rawBlocks, withoutBlock, toggleTask, preparedBlocks, inPieces } from "./text.js";
 
 const dirname = (p) => p.replace(/[\\/][^\\/]*$/, "") || "/";
 const basename = (p) => p.split(/[\\/]/).pop();
@@ -45,6 +45,11 @@ function kind(file) {
   const ext = extension(file);
   return MARKDOWN.has(ext) ? "markdown" : HTML.has(ext) ? "html" : IMAGE.has(ext) ? "image" : "text";
 }
+
+// A note longer than this is previewed as a few large pieces prepared in the background, and edited
+// in the source (⌘E) rather than in place: Herdr interrupts a render after about 50 ms of script,
+// and preparing and drawing one view per block of a long note takes longer than that.
+const LONG = 30000;
 
 function resolve(base, link) {
   const parts = (link.startsWith("/") ? link : `${dirname(base)}/${link}`).split("/");
@@ -447,23 +452,52 @@ export default class Viewer extends View {
 
   // ---- editing in the preview ----
 
-  previewEditable() { return Boolean(this.draft) && this.kind === "markdown" && this.preview; }
+  previewEditable() { return Boolean(this.draft) && this.kind === "markdown" && this.preview && this.draft.value().length <= LONG; }
+
+  // The markdown the preview shows now, or null when it shows none.
+  previewText() {
+    if (this.kind !== "markdown" || !this.preview) return null;
+    return this.draft ? this.draft.value() : this.text;
+  }
+
+  // This file's long-note pieces (perhaps from a moment ago, while newer ones are prepared), or null.
+  longPieces() { return this.long?.file === this.file ? this.long.pieces : null; }
+
+  // A long note's pieces are prepared in a task (no time limit there), started from render; until
+  // they're ready the preview keeps showing the pieces it had.
+  prepareLong(cx) {
+    const text = this.previewText();
+    if (text === null || text.length <= LONG || this.long?.text === text || this.longPending === text) return;
+    this.longPending = text;
+    cx.spawn(async (cx) => {
+      // A task's first part runs inside the render that started it: wait a turn before working.
+      await cx.sleep(0);
+      if (this.longPending !== text) return;
+      const pieces = inPieces(preparedBlocks(text, false).list, 8000);
+      if (this.longPending !== text) return;
+      this.long = { file: this.file, text, pieces }; this.longPending = null;
+      this.found = null; this.jumped = null; this.reveal();
+      cx.notify();
+    });
+  }
 
   // The source's blocks, each prepared to draw, and where its markdown starts in them all joined
   // (what find searches).
   // An editable page also gets each block's task rows (taskRows), to draw boxes that can be clicked.
+  // Kept between renders, and each block by its source, so typing in a long note is quick.
   previewBlocks(text) {
+    if (text.length > LONG) return this.longPieces() ?? [];
     const editable = this.previewEditable();
     if (this.blockCache?.text === text && this.blockCache.editable === editable) return this.blockCache.list;
-    let at = 0;
-    const list = rawBlocks(text).map(([a, b], k) => {
-      const md = prepareMarkdown(text.slice(a, b), { frontmatter: k === 0 });
-      const block = { a, b, md, mdStart: at, rows: editable ? taskRows(text.slice(a, b), a) : null };
-      at += md.length;
-      return block;
-    });
-    this.blockCache = { text, editable, list };
+    const { list, cache } = preparedBlocks(text, editable, this.blockCache?.cache);
+    this.blockCache = { text, editable, list, cache };
     return list;
+  }
+
+  // The whole page prepared as one (a read-only preview), kept while the text is the same.
+  preparedPage(text) {
+    if (this.pageCache?.text !== text) this.pageCache = { text, md: prepareMarkdown(text) };
+    return this.pageCache.md;
   }
 
   // A task's box clicked: `at` is where its "[" is in the source. Saved as typing is.
@@ -729,7 +763,9 @@ export default class Viewer extends View {
       .when(window()?.platform === "macos", (el) => el.font_family(PROSE_FONT));
     if (this.kind !== "markdown") return area.child(TextView.html(id, text).selectable(true).on_link_click((url, cx) => this.link(url, cx)));
     const editable = this.previewEditable();
-    if (!editable && !this.finding) return area.child(this.pageView(id, { md: prepareMarkdown(text) }));
+    const long = text.length > LONG;
+    if (!editable && !this.finding && !long) return area.child(this.pageView(id, { md: this.preparedPage(text) }));
+    if (long && !this.longPieces()) return area.child(div().text_color(theme().dim).child("Loading…"));
     // One view per block: find highlights its matches and scrolls to a block; an editable page
     // knows which block was double-clicked, and draws the one being edited as a field.
     const t = theme(), list = this.matches(), edit = editable ? this.blockEdit : null;
@@ -861,9 +897,11 @@ export default class Viewer extends View {
   }
 
   // In a live test: the file shown, its kind, and for a diff how many rows are drawn (null while loading).
-  published(cx) {
+  // Called once the body is drawn: `preview` says a rendered page was drawn (a render that runs out
+  // of script time never gets here).
+  published(cx, preview) {
     if (!this.testingOn) return;
-    const text = JSON.stringify({ file: this.file ?? null, kind: this.kind ?? null, rows: this.kind === "diff" ? this.rows?.length ?? null : null, error: this.error ?? null });
+    const text = JSON.stringify({ file: this.file ?? null, kind: this.kind ?? null, rows: this.kind === "diff" ? this.rows?.length ?? null : null, error: this.error ?? null, preview });
     if (text === this.publishedText) return;
     this.publishedText = text;
     cx.timer.after(1, () => exec("sh", ["-c", 'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2"', "state", text, `${appHome()}/data/smoke-state/summit-viewer.json`]).catch(() => null));
@@ -872,8 +910,10 @@ export default class Viewer extends View {
   render(cx) {
     nameOwnPanes(this, cx, "summit-viewer", "Viewer");
     this.takeRequest(cx);
-    this.published(cx);
-    const t = theme();
+    this.prepareLong(cx);
+    // Typing in a block made the note long: its text is in the draft, the source editor takes over.
+    if (this.blockEdit && !this.previewEditable()) this.dropBlock();
+    const t = theme(), body = this.body(t);
     const button = (id, label, onClick, primary = false) => div().id(id).flex_none().px(8).py(2).rounded(6).cursor_pointer()
       .text_size(12).text_color(primary ? t.solid_foreground : t.muted).bg(primary ? t.solid : t.chrome).hover((s) => s.opacity(0.85))
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(label);
@@ -881,6 +921,7 @@ export default class Viewer extends View {
       .text_color(t.dim).hover((s) => s.bg(t.hover).text_color(t.foreground)).tooltip(tip)
       .on_click((_e, cx) => { onClick(cx); cx.notify(); }).child(svg(`mods/summit-viewer/${icon}`).size(14));
     const renderable = this.kind === "markdown" || this.kind === "html", editing = Boolean(this.draft), dirty = this.dirty();
+    this.published(cx, renderable && this.preview && !((this.previewText()?.length ?? 0) > LONG && !this.longPieces()));
     const notice = editing ? this.notice(t, button) : null;
 
     return v_flex().id("summit-viewer").track_focus(this.handle).size_full().min_h(0).bg(t.background).text_color(t.foreground).text_size(14)
@@ -910,7 +951,9 @@ export default class Viewer extends View {
           .child(div().flex_none().text_size(12).text_color(this.conflict ? t.ansi1 : t.dim)
             .child(this.conflict ? "Not saved" : this.saving ? "Saving…" : dirty ? "Editing" : this.savedOnce ? "Saved" : ""))
           .when(renderable, (el) => el.child(button("viewer-swap", this.preview ? "Edit ⌘E" : "Preview ⌘E", (cx) => this.togglePreview(cx))
-            .when(this.preview && this.kind === "markdown", (el) => el.tooltip("Edit the source. In the preview: double-click a block to edit it")))))
+            .when(this.preview && this.kind === "markdown", (el) => el.tooltip(this.previewEditable()
+              ? "Edit the source. In the preview: double-click a block to edit it"
+              : "Edit the source (a note this long isn't edited in the preview)")))))
         .when(!editing && renderable && this.text !== null && !this.error, (el) => el.child(button("viewer-toggle", this.preview ? "Source ⌘E" : "Preview ⌘E", (cx) => this.togglePreview(cx))))
         // A diff's own file, in this pane (Back returns to the diff).
         .when(Boolean(this.diff) && !this.diff.untracked, (el) => el.child(button("viewer-file", "File", (cx) => this.go(this.file, this.on, cx, true))))
@@ -920,6 +963,6 @@ export default class Viewer extends View {
         .when(Boolean(this.file) && !this.on, (el) => el.child(iconButton("viewer-open", "open.svg", "Open in its app", () => openExternally(this.file)))))
       .when(Boolean(notice), (el) => el.child(notice))
       .when(this.finding, (el) => el.child(this.findBar(t)))
-      .child(this.body(t));
+      .child(body);
   }
 }

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { world, reset, installed, mount, find, textOf, fireTimers, realPrograms } from "../../harness/fake/index.mjs";
+import { world, reset, installed, mount, find, textOf, fireTimers, realPrograms, nodeOf } from "../../harness/fake/index.mjs";
 
 const MOD = new URL("../mods/summit-go-to-file/main.js", import.meta.url);
 const SCRIPT = readFileSync(new URL("../mods/summit-go-to-file/match.py", import.meta.url), "utf8");
@@ -72,7 +72,30 @@ test("word starts find a file: ccc is chat-composer.component", async () => {
   const view = await dialog();
   await type(view, "ccc");
   assert.equal(rows(view).length, 1);
-  assert.match(rows(view)[0], /chat-composer\.component\.ts/);
+  // Each highlighted letter is a piece of its own: read the name without the gaps between pieces.
+  assert.match(rows(view)[0].replace(/ /g, ""), /chat-composer\.component\.ts/);
+});
+
+// The text a row draws in the accent colour: the highlighted letters, piece by piece.
+function accented(tree) {
+  const n = nodeOf(tree);
+  if (!n) return [];
+  if (n.calls.some(([c, a]) => c === "text_color" && a[0] === "#accent")) return [textOf(tree)];
+  return n.children.flatMap(accented);
+}
+
+test("the matched letters are highlighted, in the folder as in the name", async () => {
+  repo(FILES);
+  const view = await dialog();
+  // The slash between folder and name isn't drawn, so its highlight isn't either.
+  await type(view, "deep/");
+  assert.deepEqual(accented(find(view.render(), "gtf-0")), ["deep"]);
+  await type(view, "docs");
+  assert.deepEqual(accented(find(view.render(), "gtf-0")), ["docs"]);
+  await type(view, "ccc");
+  assert.deepEqual(accented(find(view.render(), "gtf-0")), ["c", "c", "c"]);
+  await type(view, "readme");
+  assert.deepEqual(accented(find(view.render(), "gtf-0")), ["README"]);
 });
 
 test("Include hidden files finds what's in dot-folders", async () => {

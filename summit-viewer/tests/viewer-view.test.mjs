@@ -158,3 +158,27 @@ test("a read-only preview (a file on another machine) is one page and edits noth
   const md = nodeOf(find(view.render(), "viewer-/work/todo.md")).markdown;
   assert.equal(md, "- [ ] milk\n");
 });
+
+// A note over 30,000 characters is drawn in a few large pieces, prepared in the background, and
+// not edited in place: a render must stay within Herdr's script time, whatever the note's size.
+const LONG = Array.from({ length: 600 }, (_, i) => `## Day ${i}\n\n- [ ] call [[Alice]] about item ${i}\n\nWhat happened on day ${i}, with a few words more to make it longer.\n`).join("\n");
+
+test("a long note's preview is drawn in a few pieces, with no boxes to click and no double-click editing", async () => {
+  const view = await previewing(LONG);
+  assert.match(textOf(view.render()), /Loading/, "prepared in the background");
+  await view.settle();
+  const tree = view.render();
+  assert.match(textOf(tree), /Day 599/);
+  assert.equal(find(tree, `${PAGE}-b40`), null, "a few pieces, not one view per block");
+  assert.equal(find(tree, `${PAGE}-b0-wrap`), null, "no double-click editing");
+  assert.equal(find(tree, `task-${LONG.indexOf("[ ]")}`), null, "no boxes to click");
+});
+
+test("find in a long note's preview counts its matches", async () => {
+  const view = await previewing(LONG);
+  view.render(); await view.settle();
+  view.view.finding = true;
+  view.view.findInput.set_value("item 42");
+  view.render(); await view.settle();
+  assert.match(textOf(view.render()), /1 of 1/);
+});

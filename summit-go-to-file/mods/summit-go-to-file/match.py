@@ -4,7 +4,8 @@
 #   match.py list <root>                          lists the repo's files once, into a temp file
 #   match.py find <root | -> <query> [limit] [recent JSON] [hidden]   (root "-": paths on stdin, for tests)
 # Hidden files and folders (a name starting with ".") are left out, unless hidden is "1".
-# Prints JSON: { total, count, rows: [{ path, at }], recent: [paths that still exist] }.
+# Prints JSON: { total, count, rows: [{ path, marks }], recent: [paths that still exist] }; marks are
+# the matched [start, end) ranges in the path, for the highlight.
 # Ranking: name starts, name contains, name by word starts (as IntelliJ: each letter starts a
 # word or follows the previous match: "gtfm" is summit-go-to-file/main), path contains, path by words.
 import hashlib, json, os, subprocess, sys, tempfile
@@ -38,30 +39,46 @@ def starts(text):
     return out
 
 def by_words(lower, ws, q):
+    # The positions of q's letters, or None: each letter follows the one before it or starts a later word.
     failed = set()
     def go(i, prev):
         if i == len(q):
-            return True
+            return []
         if (i, prev) in failed:
-            return False
-        if prev >= 0 and prev + 1 < len(lower) and lower[prev + 1] == q[i] and go(i + 1, prev + 1):
-            return True
+            return None
+        if prev >= 0 and prev + 1 < len(lower) and lower[prev + 1] == q[i]:
+            rest = go(i + 1, prev + 1)
+            if rest is not None:
+                return [prev + 1] + rest
         first = 0 if prev < 0 else prev + 2
         for k in ws:
-            if k >= first and lower[k] == q[i] and go(i + 1, k):
-                return True
+            if k >= first and lower[k] == q[i]:
+                rest = go(i + 1, k)
+                if rest is not None:
+                    return [k] + rest
         failed.add((i, prev))
-        return False
+        return None
     return go(0, -1)
 
+def ranges(at, by=0):
+    # Positions, as [start, end) ranges of neighbouring letters, moved by `by`.
+    out = []
+    for k in at:
+        if out and out[-1][1] == k + by:
+            out[-1][1] += 1
+        else:
+            out.append([k + by, k + by + 1])
+    return out
+
 def score(path, q):
+    # (score, marks): marks are the matched [start, end) ranges in the path, for the highlight.
     name = path.rsplit("/", 1)[-1]
-    lname, lfull = name.lower(), path.lower()
+    lname, lfull, off = name.lower(), path.lower(), len(path) - len(name)
     if lname.startswith(q):
-        return 5000 - len(lname), [0, len(q)]
+        return 5000 - len(lname), [[off, off + len(q)]]
     i = lname.find(q)
     if i >= 0:
-        return 4000 - len(lname) - i, [i, i + len(q)]
+        return 4000 - len(lname) - i, [[off + i, off + i + len(q)]]
     # Cheap test first: every letter, in order, somewhere.
     k = 0
     for c in lfull:
@@ -69,13 +86,16 @@ def score(path, q):
             k += 1
     if k < len(q):
         return None
-    if by_words(lname, starts(name), q):
-        return 3000 - len(lname), None
-    i = lfull.find(q)
+    at = by_words(lname, starts(name), q)
+    if at is not None:
+        return 3000 - len(lname), ranges(at, off)
+    # The last time the path holds the text: the folder nearest the file.
+    i = lfull.rfind(q)
     if i >= 0:
-        return 2000 - len(lfull), None
-    if len(q) > 1 and by_words(lfull, starts(path), q):
-        return 1000 - len(lfull), None
+        return 2000 - len(lfull), [[i, i + len(q)]]
+    at = by_words(lfull, starts(path), q) if len(q) > 1 else None
+    if at is not None:
+        return 1000 - len(lfull), ranges(at)
     return None
 
 def main():
@@ -111,7 +131,7 @@ def main():
                 rows.append((-m[0], p, m[1]))
         rows.sort()
     print(json.dumps({"total": len(files), "count": len(rows),
-                      "rows": [{"path": p, "at": at} for _, p, at in rows[:limit]],
+                      "rows": [{"path": p, "marks": m} for _, p, m in rows[:limit]],
                       "recent": [p for p in recent if p in have]}))
 
 main()

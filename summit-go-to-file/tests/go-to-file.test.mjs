@@ -38,8 +38,24 @@ test("letters scattered inside words don't match", () => {
   assert.deepEqual(find("sess"), ["mods/my-spaces/sessions.js"]);
 });
 
+// The matched letters, as ranges in the whole path, read back as text.
+const marked = (path, q) => (run([path], q).rows[0]?.marks ?? []).map(([a, b]) => path.slice(a, b));
+
 test("the matched part of the name is reported for highlighting", () => {
-  assert.deepEqual(run(["mods/my-spaces/sessions.js"], "sion").rows[0].at, [3, 7]);
+  assert.deepEqual(run(["mods/my-spaces/sessions.js"], "sion").rows[0].marks, [[18, 22]]);
+  assert.deepEqual(marked("README.md", "read"), ["READ"]);
+});
+
+test("a folder that holds the text is highlighted, the one nearest the file", () => {
+  assert.deepEqual(run(["x/people/y/People/notes.md"], "people").rows[0].marks, [[11, 17]]);
+  assert.deepEqual(marked("02 - Areas/Digital Engagement/Frederik Anrys/log.md", "digital engagement"), ["Digital Engagement"]);
+});
+
+test("word starts are highlighted letter by letter, in the name and across the path", () => {
+  assert.deepEqual(marked("libs/chat/chat-composer.component.ts", "ccc"), ["c", "c", "c"]);
+  assert.deepEqual(run(["libs/chat/chat-composer.component.ts"], "ccc").rows[0].marks, [[10, 11], [15, 16], [24, 25]]);
+  assert.deepEqual(run(["mods/go-to-file/main.js"], "gtfm").rows[0].marks, [[5, 6], [8, 9], [11, 12], [16, 17]]);
+  assert.deepEqual(marked("src/ChatComposerTest.ts", "chco"), ["Ch", "Co"]);
 });
 
 test("a big repo: 25,000 files answer quickly, only the best rows come back", () => {

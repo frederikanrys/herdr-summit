@@ -134,12 +134,13 @@ The query turns `ansi1` when nothing matches.
 
 **Preview and source.** For markdown and HTML, ⌘E (or the header button) switches between the source and the rendered page. The choice is kept for later files in that pane and across restarts. A new pane starts in source.
 
-**Editing in the preview.** The rendered page of a markdown file you can edit (local, under 400,000 characters) takes edits too. Each changes the source and saves as typing in the editor does (1 s later, with the same safe save). The Edit button's tooltip says how.
+**Editing in the preview.** The rendered page of a markdown file you can edit (local, up to 30,000 characters) takes edits too. Each changes the source and saves as typing in the editor does (1 s later, with the same safe save). The Edit button's tooltip says how.
 
 - **Boxes**: each task item (`- [ ]`, `- [x]`, also `*`, `+`, numbered and nested, not in code) is a row: a box, then its text as markdown. The box is 17px, rounded 4: not done, a 2px `muted` border; done, filled with `accent` and a white tick (`check.svg`, 12px, `accent_foreground`). It sits in a 24px target, rounded 5, with `hover` behind it under the pointer and a tooltip ("Mark as done" / "Mark as not done"). A click ticks or unticks the item in the file. Nested items are indented 26px a level. Lines under an item that carry its text on are drawn with it; anything else in the block is drawn as markdown between the rows.
 - **Typing**: a double-click on a block (a paragraph, a list, a heading, a table, a quote, a code block, the frontmatter) turns it into a field with its markdown, in the terminal font, on `surface` with an `accent` border and rounded 6. The cursor is at the end of the line about as far down the block as the press. It grows with its text up to 40 rows. Typing changes the file as it goes. Esc, a press outside the field, or the field losing the keyboard renders it again. A block left empty is removed with its blank line.
 - While the find bar is open, and in read-only previews, boxes are `TextView`'s own, which can't be clicked.
 - Read-only previews (another machine, a truncated file) and HTML take no edits and are drawn as one page.
+- **Long notes**: a markdown preview of more than 30,000 characters takes no edits either (the Edit button's tooltip says to edit the source). It shows "Loading…" (`dim`) while it is prepared in the background, then the page as a few `TextView`s of at least 8,000 characters of markdown each, so find can still scroll to the piece holding a match. While a newer version of the same note is prepared, the last pieces stay on screen. Typing in a block until the note passes 30,000 characters ends that block's editing; the text is in the source.
 
 **Links in a rendered page.**
 
@@ -202,7 +203,8 @@ The query turns `ansi1` when nothing matches.
   - `blocksOf`: markdown cut into top-level blocks, so find can scroll to one; `rawBlocks`: the same for a file's source, with its frontmatter as one block;
   - `prepareMarkdown`: the Obsidian clean-up (frontmatter only at the start of a file, so blocks after the first are prepared without it);
   - `taskRows`: a block cut into task rows (with where each box is in the file) and the markdown between them;
-  - `toggleTask`, `withoutBlock`: a box ticked, and the text around a block emptied in the preview.
+  - `toggleTask`, `withoutBlock`: a box ticked, and the text around a block emptied in the preview;
+  - `preparedBlocks`: the source's blocks prepared to draw, kept by their source between calls so an edit prepares only its own block again; `inPieces`: those blocks joined into pieces of a minimum size (a long note).
 - `locate.svg` is Lucide's `locate-fixed` icon and `check.svg` its `check` (ISC licence).
 - The find bar also uses two icons from Herdr's shipped mods: `mods/workspace-chrome/search.svg` and `mods/pane/close.svg`.
 
@@ -255,6 +257,7 @@ Files outside its folder:
 - **Never change an editor's selection while drawing.** Find's `reveal` runs from events (typing, Enter, a file loading), once per match, so a selection made by hand afterwards isn't undone. The editor only draws its selection while it has the keyboard.
 - **An editable page is one `TextView` per block** (`rawBlocks`), each in a wrapper. Tried by hand in Herdr 0.1.20: a double-click reaches the wrapper's `on_mouse_down` with `click_count` 2, but the word it selects is **not** reported to `on_selection_change` (only a drag's selection is), so the text can't say where it was pressed. The wrapper says which block was double-clicked, and how far down it (`local_position.y` / `bounds.height`) picks the line. Selecting across blocks is lost with it, and so is the space markdown puts between blocks: the page puts 12px between the views.
 - **While a block is edited**, the field takes the place of the views from its start to its end in the source, which moves as you type (blank lines typed in it make no new views).
+- **A render has about 50 ms of script.** Measured in Herdr 0.1.20 (not documented): a render that runs longer is interrupted, and the pane shows "This view could not be re-rendered; showing the last version that worked · interrupted" over its last good frame; `herdr-app status` doesn't report it. `init` and tasks have no such limit, but a task's first part runs inside the render that spawned it, so the long-note task starts with `await cx.sleep(0)`. For a 340,000-character note of 989 blocks, preparing the blocks took about 95 ms and building one view per block about 92 ms; hence the 30,000-character line, the per-block cache and the pieces. Lines without `[[`, `<`, `[!` or a fence skip the Obsidian regexes, and blocks without a box skip `taskRows`.
 - **The double-click stops its press** (`cx.stop_propagation()`), so the page's `grab` and the root's focus tracking don't take the keyboard from the new field; the field is focused again 50 ms later, and a blur in its first 300 ms is ignored. `on_mouse_down_out` on the field runs in the capture phase and ends the edit on a press elsewhere.
 - **Task boxes are drawn by the Viewer.** `TextView` draws its own box for `- [ ]` but doesn't report clicks on it, and a ☐/☑ link in the markdown was too small to hit. So a block with tasks is drawn as rows (`taskRows`): a box element and a `TextView` per item. A press on a box notes the time, so the block's double-click (two quick ticks) doesn't also open the block for editing.
 - **Find in rendered markdown** works on the cleaned-up source. It draws one `TextView` per block so the page can scroll to a block. Rendered HTML has no find.
@@ -264,7 +267,7 @@ Files outside its folder:
 - **The EXTERNAL list** (files that open in their app) exists in four copies: `summit-files`, `summit-go-to-file`, `summit-file-link/link.js` and `bin/summit-open`. `harness/tests/shared-copies.test.mjs` keeps them in step.
 - **Limits**:
   - files over 1 MiB can't be read (Herdr's limit);
-  - only files under 400,000 characters can be edited;
+  - only files under 400,000 characters can be edited, and only notes up to 30,000 characters in the preview;
   - diffs show at most 5,000 rows, each cut at 2,000 characters;
   - find stops at 5,000 matches;
   - remote files and diffs are polled every 5 s;
@@ -274,7 +277,7 @@ Files outside its folder:
   - macOS: the `open` command, Finder, and the system font for rendered pages;
   - `git` on the PATH, for diffs and wiki links;
   - `python3` and `herdr-app` on the PATH, for `summit-open`.
-- **Test hooks**: when `data/smoke/summit-viewer.on` exists and isn't empty as the pane starts, the Viewer takes `[{"op": "preview", "on": true}]` requests from `data/smoke/summit-viewer.json` (as ⌘E does), and writes what it shows to `data/smoke-state/summit-viewer.json` and its reveals to `data/smoke-state/reveal.json`, for the live tests. Otherwise it does nothing.
+- **Test hooks**: when `data/smoke/summit-viewer.on` exists and isn't empty as the pane starts, the Viewer takes `[{"op": "preview", "on": true}]` requests from `data/smoke/summit-viewer.json` (as ⌘E does), and writes what it shows to `data/smoke-state/summit-viewer.json` (after drawing its body, with `preview` true once a rendered page is drawn, not while it says "Loading…") and its reveals to `data/smoke-state/reveal.json`, for the live tests. Otherwise it does nothing.
 
 ## Done when
 
@@ -292,14 +295,15 @@ Files outside its folder:
   - Run `sleep 1; echo more >> README.md` in the terminal and type in the Viewer at once: the save stops and the conflict strip appears.
   - ⌘E renders the markdown.
   - In a markdown file with `- [ ] task`, rendered: a click on the box fills it and the file has `- [x] task`, and another click unticks it; double-click a paragraph, type, press Esc: the paragraph shows the new text and the file has it.
+  - A markdown file over 30,000 characters, rendered: "Loading…" for a moment, then the whole page with no "could not be re-rendered" banner; the Edit button's tooltip says to edit the source.
   - ⌘F, type a word, press Enter: the next match is highlighted.
   - `summit-open` on an image shows it in the Viewer.
 
 **In the repo** (for maintainers, from the clone's root):
 
 - `harness/test summit-viewer` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first (the EXTERNAL list in its four copies), then the package's `tests/` with the repo's `harness/`:
-  - `tests/viewer.test.mjs`: diff rows and their numbers, find with and without Match case, markdown blocks, the Obsidian clean-up; task boxes left as written for TextView, task rows (nesting, text carried on, not in code), ticking only a real box, frontmatter as one block, an emptied block going with its blank line;
-  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't; a diff waiting behind a save conflict is named in the strip; on a layout without Summit's panel no layout command runs; an unnamed Viewer pane is renamed "Viewer" and a named one is left alone; in the preview a double-click edits its block in place with the cursor on the line pressed and saves it, an emptied block is removed, a box click ticks the item in the file and another unticks it, a task's text is drawn beside its box, and a read-only preview edits nothing;
+  - `tests/viewer.test.mjs`: diff rows and their numbers, find with and without Match case, markdown blocks, the Obsidian clean-up; task boxes left as written for TextView, task rows (nesting, text carried on, not in code), ticking only a real box, frontmatter as one block, an emptied block going with its blank line, an edit preparing only its own block again;
+  - `tests/viewer-view.test.mjs`: the header says "Viewer" or the file's name; there is no Follow button without Files; Follow asks Files to reveal the file and shows the panel; a request for this tab opens the file and one for another tab doesn't; a diff waiting behind a save conflict is named in the strip; on a layout without Summit's panel no layout command runs; an unnamed Viewer pane is renamed "Viewer" and a named one is left alone; in the preview a double-click edits its block in place with the cursor on the line pressed and saves it, an emptied block is removed, a box click ticks the item in the file and another unticks it, a task's text is drawn beside its box, a read-only preview edits nothing, a long note's preview is a few pieces prepared in the background with no boxes or double-click editing, and find counts matches in it;
   - `tests/file-link.test.mjs`: a file goes to the tab's Viewer through `summit-viewer.open` (or a split when there is none); a line number goes along; Files reveals the file when installed; a folder is revealed or passed on; the panel is shown only on a layout that has it; a click writes nothing;
   - `tests/summit-open.test.mjs`: without summit-files, `summit-open` splits a Viewer in at once;
-  - `tests/live.sh`, in a private Herdr: a code file and a markdown file open with find; the live diff of an uncommitted README draws; a task list (nested, wrapping) draws its boxes in the editable preview without errors; a file three folders deep opens; nothing is revealed without Files; Follow reveals the opened file once summit-files is installed.
+  - `tests/live.sh`, in a private Herdr: a code file and a markdown file open with find; the live diff of an uncommitted README draws; a task list (nested, wrapping) draws its boxes in the editable preview without errors; a 380,000-character note draws in the preview; a file three folders deep opens; nothing is revealed without Files; Follow reveals the opened file once summit-files is installed.

@@ -16,7 +16,7 @@ It follows [RECIPE.md](RECIPE.md): it tells you what the mod runs before copying
 
 - ⌘-click a file path in a terminal: it opens here, at the line if the path has one.
 - ⌘F finds in what is shown; ⌘E switches a markdown file between its rendered page and its source.
-- In the rendered page of a markdown file, click a task's box to tick it, and double-click a paragraph, list or heading to edit its markdown in place (Esc renders it again).
+- In the rendered page of a markdown file, click a task's box to tick it, and double-click a paragraph, list or heading to edit its markdown in place (Esc renders it again). Notes over 30,000 characters are edited in the source (⌘E) instead.
 - `summit-open <file>` opens a file from a shell or an agent (the install offers to link it).
 - Summit's Files, Go to File, Find in Files and Git panels open their files and diffs here.
 

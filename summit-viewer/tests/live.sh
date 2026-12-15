@@ -31,6 +31,23 @@ p=$(viewer file docs/todo.md); sleep 2
 printf '[{"op": "preview", "on": true}]' > "$HERDR_APP_HOME/data/smoke/summit-viewer.json"; sleep 2
 noerr "a task list in the editable preview" todo-preview
 printf '[{"op": "preview", "on": false}]' > "$HERDR_APP_HOME/data/smoke/summit-viewer.json"; sleep 1; herdr-app do pane.close --pane "$p" >/dev/null
+# A large note (just under the 400,000 characters that still open ready to edit), like a long
+# activity log: the editable preview must draw it without running out of script time.
+python3 -I -c '
+import sys
+week = ["## Week {0}", "", "- **Monday** {0}: met [[Team/Alice]] about the <b>roadmap</b>, see [the plan](plan.md).",
+        "  - follow-up with [[Bob|Bob B.]] on licences and the vendor renewal for next year", "- [ ] send the notes to [[Carol]] · {0}/12",
+        "- [x] book the room<br>for the review", "", "> [!note] Decision", "> We keep the current setup until the audit is done.", "",
+        "Longer paragraph about what happened this week, with `code`, *emphasis* and a link to [[Projects/Big One]]. " * 3, ""]
+out, n = [], 0
+while sum(len(l) + 1 for l in out) < 380000:
+    out += [l.format(n) for l in week]; n += 1
+sys.stdout.write("\n".join(out) + "\n")' > "$fx/docs/log.md"
+p=$(viewer file docs/log.md); sleep 3
+printf '[{"op": "preview", "on": true}]' > "$HERDR_APP_HOME/data/smoke/summit-viewer.json"; sleep 4
+expect "a large note draws in the editable preview" summit-viewer 'd.get("preview")' True
+noerr "a large note in the editable preview" large-preview
+printf '[{"op": "preview", "on": false}]' > "$HERDR_APP_HOME/data/smoke/summit-viewer.json"; sleep 1; herdr-app do pane.close --pane "$p" >/dev/null
 p=$(viewer diff README.md); sleep 2; noerr "diff of the uncommitted README" diff; herdr-app do pane.close --pane "$p" >/dev/null
 p=$(viewer file docs/deep/inner/note.md); sleep 2
 same "without Files, Follow reveals nothing (it's on in the seeded state)" "$(state reveal 'd.get("file","")')" ""

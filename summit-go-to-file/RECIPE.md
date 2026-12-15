@@ -38,8 +38,9 @@ A dialog 760 × 560 px (from `mod.json`), on the theme's `popover` color, text 1
 - **A line under the field** (20 px in from the sides). Left: "Recently opened" in 11.5 px `dim`, only while the field is empty and recent files show. Right: the checkbox **Include hidden files**: a 14 px box rounded 3 px with an `input` border, then the label in 12 px `muted`. Ticked, the box fills with `accent`, shows an 11 px check mark in `accent_foreground`, and the label turns `foreground`. Hovering the label turns it `foreground` too.
 - **The list.** Fills the rest, 6 px in from the edges, with a scrollbar. Each row is 32 px tall, rounded 7 px, and shows:
   - a 15 px file icon in `muted`, picked by the file's name and extension (code, JSON, image, sheet, text, script, config, Markdown, lock, git, plain file);
-  - the file name in semibold. For a match in the name, the matched letters are in `accent`;
-  - the folder it is in, relative to the repo, in 12.5 px `dim`, cut off with "…" when long;
+  - the file name in semibold;
+  - the folder it is in, relative to the repo, in 12.5 px `dim`, cut off with "…" at its end when long;
+  - the letters the typed text matched in `accent`, in the name or the folder: the whole text for a name or folder that holds it, each letter for a match by word starts (`ccc` lights the three c's of `chat-composer.component`). The `/` between folder and name isn't drawn, so neither is its highlight;
   - the repo's folder name on the right, in 12.5 px `dim`, at most 160 px wide.
   The chosen row has the `selected` background; a hovered row gets `hover`.
   With no rows, the list shows one line in 12.5 px `dim` instead (see the states below).
@@ -65,7 +66,7 @@ A dialog 760 × 560 px (from `mod.json`), on the theme's `popover` color, text 1
 1. its name starts with the text (`readme` finds `README.md` first);
 2. its name contains the text;
 3. its name by word starts: each letter either follows the letter matched before it or starts a later word (`ccc` is `chat-composer.component.ts`, `cct` is `ChatComposerTest.ts`);
-4. its path contains the text (`src/app` works);
+4. its path contains the text (`src/app` works; a folder name finds the files in it). The last place in the path that holds it is highlighted: the folder nearest the file;
 5. its path by word starts, for two letters or more (`gtfm` is `go-to-file/main.js`).
 
 A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at a capital after a lower-case letter (camelCase), and at a digit after a non-digit. Letters scattered inside words don't match: `sess` finds `sessions.js` but not `settings.js`. Within each way, a shorter name (or path) ranks higher, and for a name that contains the text, an earlier match too; ties go A to Z by path. The best 60 rows show.
@@ -107,14 +108,14 @@ A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at 
    - reads its own `<appHome>/mods/summit-go-to-file/match.py` as text;
    - runs `git rev-parse --show-toplevel` in the folder (on the space's machine); the repo's top, else the folder itself, is the root;
    - runs `python3 -I -c <match.py> list <root>` (timeout 60 s) once.
-3. Each search runs `python3 -I -c <match.py> find <root> <query> 60 <recent JSON> <0|1>` (timeout 20 s). It answers `{ total, count, rows: [{ path, at }], recent }`. `at` is the matched range in the name, for the highlight. A sequence number drops answers to older queries.
+3. Each search runs `python3 -I -c <match.py> find <root> <query> 60 <recent JSON> <0|1>` (timeout 20 s). It answers `{ total, count, rows: [{ path, marks }], recent }`. `marks` are the matched `[start, end)` ranges in the whole path, for the highlight; the dialog cuts them at the last `/` into the name's and the folder's pieces. A sequence number drops answers to older queries.
 4. Opening runs `open <file>` for the kinds above. Otherwise it uses the Viewer's contract key: `setShared("summit-viewer.open", { tab, file, on, at: Date.now() })` and `run("pane.focus", { pane })` for a Viewer already in the tab, or `run("pane.split", { direction: "right", mod: "summit-viewer", props: { file, on, tab } })` for a new one.
 
 **`match.py`.**
 
 - `list` runs `git --no-optional-locks ls-files -z --cached --others --exclude-standard` in the root (timeout 20 s). When git fails, it walks the folder instead. It writes the paths, one per line, to `<temp>/herdr-go-to-file-<first 16 hex of sha1(root)>.list` (Python's `tempfile.gettempdir()`, on the machine it runs on), and prints the total.
 - `find` reads that list (or lists again if it is missing), drops hidden paths unless asked, scores every path and prints the best rows. Root `-` reads the paths from stdin instead; the tests use this.
-- Scores: name starts 5000 − name length; name contains 4000 − name length − position; name by word starts 3000 − name length; path contains 2000 − path length; path by word starts 1000 − path length. Before the word-start tests, a quick check drops paths that don't hold every letter in order. The word-start test is a memoised search.
+- Scores: name starts 5000 − name length; name contains 4000 − name length − position; name by word starts 3000 − name length; path contains 2000 − path length; path by word starts 1000 − path length. Before the word-start tests, a quick check drops paths that don't hold every letter in order. The word-start test is a memoised search that returns the positions of the letters it matched; neighbouring positions become one range.
 
 **Shared state.** It owns `summit-go-to-file.recent`: a list of `{ root, path, on }`, newest first, at most 100 across all repos and machines. It writes the Viewer's contract key `summit-viewer.open`.
 
@@ -130,7 +131,8 @@ A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at 
 - **Kept in step with summit-files** by `harness/tests/shared-copies.test.mjs`: every icon in `icons/` equals Files' icon of that name, the icon table and `iconFor` are the same text as Files', and the list of kinds that open in their app is the same in Files, Go to File, the Viewer's file links and `summit-open`. Change one, change them all.
 - **Shift twice** is the key `"shift shift"`: two presses of Shift in a row. Herdr's key docs don't describe this form.
 - **Limits:** 60 rows shown; 20 recent files shown, 100 kept; the folder walk outside a repo stops after about 100,000 files; listing times out at 60 s, a search at 20 s, `git ls-files` at 20 s.
-- **Not like IntelliJ:** a space in the query is matched as a space, not as a word break. Only name matches (ways 1 and 2) get a highlight.
+- **Not like IntelliJ:** a space in the query is matched as a space, not as a word break.
+- **Highlighted pieces are separate elements.** GPUI-kit has no styled text runs, so a name or folder with highlights is a row of `div`s. Only the folder's last piece truncates, so a long folder is cut at its end, after the highlight when that fits.
 - **Assumes macOS:** `open` for the app files and `xcode-select` in the python3 message. Files on another machine always go to the Viewer, never to `open`.
 - **Test hook (live tests only):** only when `data/smoke/summit-go-to-file.on` holds something, the dialog takes, when it opens, a query from `<appHome>/data/smoke/summit-go-to-file.json` (`{ query, hidden, open, at }`) if it is under 30 s old, deletes it, and writes what it found and drew to `data/smoke-state/summit-go-to-file.json`. It replaces the field's text by selecting it all first: `set_value` alone adds to it.
 
@@ -147,6 +149,6 @@ A word starts at the start of the name, after `-`, `_`, `.`, `/` or a space, at 
 **In the repo** (for maintainers, from the clone's root):
 
 - `harness/test summit-go-to-file` passes. It runs the repo-wide `harness/tests/shared-copies.test.mjs` first, then the package's `tests/` with the repo's `harness/`:
-  - `tests/go-to-file.test.mjs` (matching): a name that starts with the text comes first (`readme`); `gtfm` finds `tests/go-to-file.test.mjs`, then `mods/go-to-file/main.js` and `mod.json`; `ccc` and `cct` match by word starts and camelCase; `tettt` finds nothing and `sess` only `sessions.js`; the match range `[3, 7]` for `sion` in `sessions.js`; 25,000 paths answer in under 3 s with 60 rows; the order for `tes`; hidden files left out, found with hidden on, and kept in the recent list.
-  - `tests/go-to-file-view.test.mjs` (the dialog on a real repo): it counts 4 files with a hidden one left out; `ccc` finds the component; Include hidden files finds `.vault/secret-notes.md`; Enter splits a Viewer to the right with `{ file, on: null, tab }` and closes; a Viewer already in the tab gets the file through `summit-viewer.open` and the focus; without the Viewer, a notice and nothing run; a PDF opens with `open`, Viewer or not; an opened file shows under "Recently opened" next time; without python3 the list says to run `xcode-select --install`.
+  - `tests/go-to-file.test.mjs` (matching): a name that starts with the text comes first (`readme`); `gtfm` finds `tests/go-to-file.test.mjs`, then `mods/go-to-file/main.js` and `mod.json`; `ccc` and `cct` match by word starts and camelCase; `tettt` finds nothing and `sess` only `sessions.js`; the marks `[18, 22]` for `sion` in `mods/my-spaces/sessions.js`; `people` marks the folder nearest the file and `digital engagement` a folder with a space; `ccc`, `gtfm` and `chco` mark each matched letter, in the name and across the path; 25,000 paths answer in under 3 s with 60 rows; the order for `tes`; hidden files left out, found with hidden on, and kept in the recent list.
+  - `tests/go-to-file-view.test.mjs` (the dialog on a real repo): it counts 4 files with a hidden one left out; `ccc` finds the component; the accent pieces of the first row are `deep` and `docs` in the folder, the three `c`s and `README` in the name; Include hidden files finds `.vault/secret-notes.md`; Enter splits a Viewer to the right with `{ file, on: null, tab }` and closes; a Viewer already in the tab gets the file through `summit-viewer.open` and the focus; without the Viewer, a notice and nothing run; a PDF opens with `open`, Viewer or not; an opened file shows under "Recently opened" next time; without python3 the list says to run `xcode-select --install`.
   - `tests/live.sh` (a private Herdr with this package and the Viewer): `ccc` finds and draws 1; the dialog has no errors and closes; `deep` finds 1; `secret` finds 0, then 1 with hidden files; opening `deep` closes the dialog and focuses a new Viewer pane beside the terminal.

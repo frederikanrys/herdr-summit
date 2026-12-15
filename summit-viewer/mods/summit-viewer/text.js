@@ -75,10 +75,13 @@ function frontmatterTable(lines) {
 }
 
 const FRONTMATTER_END = /^(---|\.\.\.)\s*$/;
-const wikiAndHtml = (line) => line
+// Most lines have neither: they skip the regexes (a long note has thousands of lines).
+const wikiAndHtml = (line) => !line.includes("[[") && !line.includes("<") ? line : line
   .replace(/(!?)\[\[([^\]|#]+)(#[^\]|]*)?(?:\|([^\]]+))?\]\]/g,
     (m, bang, target, heading, alias) => bang ? m : `[${alias ?? target + (heading ?? "")}](wiki:${encodeURIComponent(target.trim())})`)
   .replace(/<\/?(b|strong)>/gi, "**").replace(/<\/?(i|em)>/gi, "*").replace(/<\/?code>/gi, "`").replace(/<br\s*\/?>/gi, "  \n");
+
+const mayFence = (line) => line.includes("```") || line.includes("~~~");
 
 // `frontmatter`: the text may start with YAML frontmatter (a whole file, or its first block).
 export function prepareMarkdown(text, { frontmatter = true } = {}) {
@@ -94,10 +97,10 @@ export function prepareMarkdown(text, { frontmatter = true } = {}) {
   }
   let fence = null;
   for (const line of lines) {
-    const f = line.match(/^\s*(```+|~~~+)/);
+    const f = mayFence(line) ? line.match(/^\s*(```+|~~~+)/) : null;
     if (f) { if (!fence) fence = f[1][0]; else if (f[1][0] === fence) fence = null; out.push(line); continue; }
     if (fence) { out.push(line); continue; }
-    const c = line.match(/^(\s*>\s*)\[!(\w+)\][+-]?\s*(.*)$/);
+    const c = line.includes("[!") ? line.match(/^(\s*>\s*)\[!(\w+)\][+-]?\s*(.*)$/) : null;
     if (c) {
       const type = c[2].toLowerCase();
       out.push(`${c[1]}**${CALLOUT[type] ?? "📌"} ${c[3] || type[0].toUpperCase() + type.slice(1)}**`, c[1].trimEnd());
@@ -129,6 +132,7 @@ const TASK = /^(\s*)((?:[-*+]|\d+[.)])\s+)\[([ xX])\](?:\s+(.*))?$/;
 // carry on under it; `level`: its nesting), and { kind: "md", text } for what lies between. Null
 // when the block has no tasks (outside code).
 export function taskRows(text, base) {
+  if (!/\[[ xX]\]/.test(text)) return null;
   const rows = [], md = [];
   let at = 0, fence = null, tasks = 0;
   const flush = () => { const t = md.join("\n").replace(/\s+$/, ""); if (t) rows.push({ kind: "md", text: t }); md.length = 0; };
@@ -152,6 +156,39 @@ export function taskRows(text, base) {
   if (!tasks) return null;
   const indents = [...new Set(rows.filter((r) => r.kind === "task").map((r) => r.indent))].sort((a, b) => a - b);
   return rows.map(({ indent, ...r }) => (r.kind === "task" ? { ...r, level: indents.indexOf(indent) } : r));
+}
+
+// The source's blocks, each prepared to draw: { a, b } where it is in the source, `md` its markdown
+// for TextView, `mdStart` where that starts in all of them joined (what find searches) and, for an
+// editable page, its task `rows` (null without tasks). `cache` is the previous call's: a block whose
+// source is unchanged isn't prepared again, so an edit in a long note redoes only its own block.
+// Returns the blocks and the cache for the next call (holding only blocks still in the text).
+export function preparedBlocks(text, editable, cache = new Map()) {
+  const next = new Map();
+  let at = 0;
+  const list = rawBlocks(text).map(([a, b], k) => {
+    const src = text.slice(a, b), key = `${k === 0 ? "f" : "-"}${editable ? "e" : "-"}${src}`;
+    const p = cache.get(key) ?? next.get(key)
+      ?? { md: prepareMarkdown(src, { frontmatter: k === 0 }), rows: editable ? taskRows(src, 0) : null };
+    next.set(key, p);
+    const rows = p.rows && p.rows.map((r) => (r.kind === "task" ? { ...r, at: r.at + a } : r));
+    const block = { a, b, md: p.md, mdStart: at, rows };
+    at += p.md.length;
+    return block;
+  });
+  return { list, cache: next };
+}
+
+// Prepared blocks joined into pieces of at least `size` characters of markdown (a long note's
+// preview: a few views to draw, still enough for find to scroll to the piece holding a match).
+export function inPieces(blocks, size) {
+  const out = [];
+  for (const b of blocks) {
+    const last = out[out.length - 1];
+    if (last && last.md.length < size) { last.b = b.b; last.md += b.md; }
+    else out.push({ a: b.a, b: b.b, md: b.md, mdStart: b.mdStart, rows: null });
+  }
+  return out;
 }
 
 // Ticks or unticks the box whose "[" is at `at`; null if there's no box there (the file changed).

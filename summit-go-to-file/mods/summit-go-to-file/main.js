@@ -19,7 +19,6 @@ const EXTERNAL = new Set(["html", "htm", "pdf", "doc", "docx", "xls", "xlsx", "x
   "woff", "woff2", "ttf", "otf", "zip", "gz", "tgz", "dmg", "mp3", "mp4", "mov", "wav", "m4a", "avi"]);
 
 const base = (p) => p.split("/").pop();
-const dirOf = (p) => (p.includes("/") ? p.slice(0, p.lastIndexOf("/")) : "");
 const extension = (p) => { const n = base(p); return n.includes(".") ? n.split(".").pop().toLowerCase() : ""; };
 
 // The Files panel's icons for files, copied into icons/ and chosen as Files does: the copies, this table
@@ -121,7 +120,7 @@ export default class GoToFile extends View {
     cx.spawn(async (cx) => {
       const r = await this.python(["find", this.root, q, String(SHOWN), JSON.stringify(recent.slice(0, RECENT)), this.hidden ? "1" : "0"]);
       if (seq !== this.seq || !r) return;
-      this.total = r.total; this.found = r.rows; this.count = r.count; this.recentRows = r.recent.map((path) => ({ path, at: null }));
+      this.total = r.total; this.found = r.rows; this.count = r.count; this.recentRows = r.recent.map((path) => ({ path, marks: null }));
       this.shownFor = q; this.sel = 0; this.scroll.scroll_to_item(0);
       this.publishTest(cx, "summit-go-to-file", { query: q, count: r.count });
       if (this.openFirst && q) { this.openFirst = false; this.open(cx); }
@@ -200,11 +199,27 @@ export default class GoToFile extends View {
     if (this.shownFor) { this.drawn = shown.length; this.published(cx); }
     const repo = this.root ? base(this.root) : "";
     if (this.sel >= shown.length) this.sel = 0;
-    const name = (row) => {
-      const n = base(row.path);
-      if (!row.at) return [div().font_semibold().child(n)];
-      const [a, b] = row.at;
-      return [n.slice(0, a), n.slice(a, b), n.slice(b)].map((part, k) => div().font_semibold().when(k === 1, (el) => el.text_color(t.accent)).child(part));
+    // The part of the path from `from` to `to`, in pieces: the matched ones (row.marks) in accent.
+    const pieces = (row, from, to) => {
+      const out = [];
+      let at = from;
+      for (const [a, b] of row.marks ?? []) {
+        const s = Math.max(a, from), e = Math.min(b, to);
+        if (s >= e) continue;
+        if (s > at) out.push([row.path.slice(at, s), false]);
+        out.push([row.path.slice(s, e), true]); at = e;
+      }
+      if (at < to || !out.length) out.push([row.path.slice(at, to), false]);
+      return out;
+    };
+    const cut = (row) => row.path.lastIndexOf("/");
+    const name = (row) => pieces(row, cut(row) + 1, row.path.length)
+      .map(([part, hit]) => div().font_semibold().when(hit, (el) => el.text_color(t.accent)).child(part));
+    // The folder: one line cut off with "…" at its end, a highlighted folder in accent.
+    const folder = (row) => {
+      const parts = cut(row) > 0 ? pieces(row, 0, cut(row)) : [["", false]];
+      return parts.map(([part, hit], k) => div().child(part).when(hit, (el) => el.text_color(t.accent))
+        .when(k === parts.length - 1, (el) => el.min_w(0).truncate()).when(k < parts.length - 1, (el) => el.flex_none()));
     };
     const empty = this.problem ? this.problem : this.total === null ? "Reading files…" : !this.total ? "No files here" : q && this.shownFor !== q ? "Searching…" : q ? "No matching files" : "Type part of a file name";
     return v_flex().id("summit-go-to-file").size_full().min_h(0).bg(t.popover).text_color(t.foreground).text_size(13.5)
@@ -232,7 +247,7 @@ export default class GoToFile extends View {
           .on_click((e, cx) => { this.sel = i; if (e.click_count === 2) this.open(cx); cx.notify(); })
           .child(svg(`mods/summit-go-to-file/icons/${iconFor(base(row.path))}.svg`).size(15).flex_none().text_color(t.muted))
           .child(h_flex().flex_none().max_w("55%").overflow_hidden().whitespace_nowrap().children(name(row)))
-          .child(div().flex_1().min_w(0).truncate().text_size(12.5).text_color(t.dim).child(dirOf(row.path)))
+          .child(h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().text_size(12.5).text_color(t.dim).children(folder(row)))
           .child(div().flex_none().max_w(160).truncate().text_size(12.5).text_color(t.dim).child(repo)))))
       .when(Boolean(this.shownFor) && this.count > SHOWN, (el) => el.child(div().flex_none().px(20).pb(8).text_size(11.5).text_color(t.dim).child(`… ${this.count - SHOWN} more: type more to narrow it down`)));
   }

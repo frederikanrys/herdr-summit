@@ -1,7 +1,7 @@
 // The viewer: diffs as rows, find's matches, markdown cut into blocks and prepared for TextView.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { diffRows, findIn, blocksOf, prepareMarkdown, rawBlocks, withoutBlock, taskRows, toggleTask } from "../mods/summit-viewer/text.js";
+import { diffRows, findIn, blocksOf, prepareMarkdown, rawBlocks, withoutBlock, taskRows, toggleTask, preparedBlocks } from "../mods/summit-viewer/text.js";
 
 test("a diff numbers kept and added lines by the new file, removed ones by the old", () => {
   const rows = diffRows("diff --git a/x b/x\n@@ -10,3 +10,3 @@ fn\n keep\n-old\n+new\n");
@@ -68,4 +68,16 @@ test("ticking flips only a real box", () => {
   assert.equal(toggleTask("- [ ] a", 2), "- [x] a");
   assert.equal(toggleTask("- [X] a", 2), "- [ ] a");
   assert.equal(toggleTask("- a", 2), null);
+});
+
+test("an edit prepares only the block it changed again, and draws what preparing everything would", () => {
+  const page = (third) => `---\ntitle: Log\n---\n# Log\n\n- [ ] milk [[Shop]]\n\n${third}\n\n- [x] bread\n  more <b>bold</b>\n`;
+  const first = preparedBlocks(page("A paragraph."), true);
+  const edited = preparedBlocks(page("A longer paragraph, with [[Notes]]."), true, first.cache);
+  assert.deepEqual(edited.list, preparedBlocks(page("A longer paragraph, with [[Notes]]."), true).list);
+  const prepared = [...edited.cache.keys()].filter((k) => !first.cache.has(k));
+  assert.equal(prepared.length, 1, "only the edited block");
+  // The task after it moved: its box is where it is now in the file.
+  const box = edited.list.flatMap((b) => b.rows ?? []).find((r) => r.kind === "task" && r.checked);
+  assert.equal(page("A longer paragraph, with [[Notes]].").slice(box.at, box.at + 3), "[x]");
 });
